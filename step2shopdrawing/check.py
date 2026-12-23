@@ -100,6 +100,28 @@ def rebuild(R):
     return list(dict.fromkeys(bad)), worst
 
 # ───────────── 2. PDF 實際畫出來的樣子 ─────────────
+def shrink(t, b):      # PDF 字框（pt）縮到實際數字大小（mm）
+    b = [v*MM for v in b]; w, h = b[2]-b[0], b[3]-b[1]
+    return [b[0]+.2, b[1]+h*.22, b[2]-.2, b[3]-h*.22] if w > h*.9 or len(t) < 2 else [b[0]+w*.22, b[1]+.2, b[2]-w*.22, b[3]-.2]
+
+def leftover(T, lines):
+    """FreeCAD 26 起，圖框裡的字在 PDF 也是文字（1.1 是線條），會和排版清單的同一個字重複：位置和內容都相同的一對一劃掉，多出來的留著檢查。
+    lines：[(整行, [行內每一段])]。PDF 會把同一高度的兩個字併成一行，整行對不上時改用每一段對，全部對上才劃掉。"""
+    plain = lambda t: re.sub(r'[\s\u2e80-\u9fff]', '', t); left = list(T); rest = []
+    def hit(t, b, L): return next((q for q in L if plain(q[0]) == plain(t) and math.dist(((q[1][0]+q[1][2])/2, (q[1][1]+q[1][3])/2), ((b[0]+b[2])/2, (b[1]+b[3])/2)) < 1.2), None)
+    for whole, parts in lines:
+        k = hit(*whole, left)
+        if k: left.remove(k); continue
+        L = list(left)
+        for p in parts:
+            k = hit(*p, L)
+            if not k: break
+            L.remove(k)
+        else:
+            if len(parts) > 1: left = L; continue
+        rest.append(whole)
+    return rest
+
 def look(R, pdf, svg):
     bad = []; d = pymupdf.open(pdf); g = d[0]; W, H = R['sheet']['W'], R['sheet']['H']
     if len(d) != 1: bad.append(f'PDF 有 {len(d)} 頁')
@@ -108,15 +130,9 @@ def look(R, pdf, svg):
     inner = lambda b: b[0] > 20 and b[2] < W-10 and b[1] > 10 and b[3] < H-10 and not (b[0] > W-190 and b[1] > H-70)
     lines = [l for b in g.get_text('dict')['blocks'] for l in b.get('lines', [])]; dimT = []
     for l in lines:
-        t = ''.join(s['text'] for s in l['spans']).strip(); b = [v*MM for v in l['bbox']]
-        if t and inner(b):      # 字框縮到實際數字大小
-            w, h = b[2]-b[0], b[3]-b[1]; b = [b[0]+.2, b[1]+h*.22, b[2]-.2, b[3]-h*.22] if w > h*.9 or len(t) < 2 else [b[0]+w*.22, b[1]+.2, b[2]-w*.22, b[3]-.2]; dimT.append((t, b))
-    # FreeCAD 26 起，圖框裡的字在 PDF 也是文字（1.1 是線條），會和排版清單的同一個字重複：位置和內容都相同的一對一劃掉，多出來的留著檢查
-    plain = lambda t: re.sub(r'[\s\u2e80-\u9fff]', '', t); left = list(T); rest = []
-    for t, b in dimT:
-        k = next((q for q in left if plain(q[0]) == plain(t) and math.dist(((q[1][0]+q[1][2])/2, (q[1][1]+q[1][3])/2), ((b[0]+b[2])/2, (b[1]+b[3])/2)) < 1.2), None)
-        if k: left.remove(k)
-        else: rest.append((t, b))
+        t = ''.join(s['text'] for s in l['spans']).strip()
+        if t and inner([v*MM for v in l['bbox']]): dimT.append(((t, shrink(t, l['bbox'])), [(s['text'].strip(), shrink(s['text'].strip(), s['bbox'])) for s in l['spans'] if s['text'].strip()]))
+    rest = leftover(T, dimT)
     A = T+rest
     for i, (a, p) in enumerate(A):
         if not inner(p): bad.append(f'「{a}」超出圖框')
