@@ -1,0 +1,24 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "step2drawing"
+version = "1.0.0"
+description = "STEP 檔自動出加工圖（PDF、DXF），並用圖上的尺寸反推零件核對。STEP to dimensioned manufacturing drawings, with self-checking."
+readme = "README.md"
+requires-python = ">=3.12"
+license = "MIT"
+license-files = ["LICENSE"]
+keywords = ["STEP", "engineering drawing", "FreeCAD", "TechDraw", "sheet metal", "工程圖", "加工圖"]
+classifiers = ["Operating System :: Microsoft :: Windows", "Natural Language :: Chinese (Traditional)", "Topic :: Scientific/Engineering"]
+dependencies = ["ezdxf>=1.4", "numpy>=2", "pillow>=11", "pymupdf>=1.25"]
+
+[project.scripts]
+step2drawing = "step2drawing:run"
+
+[tool.setuptools]
+packages = ["step2drawing"]
+
+[tool.setuptools.package-data]
+step2drawing = ["*.md"]
