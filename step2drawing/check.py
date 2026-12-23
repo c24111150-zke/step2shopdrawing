@@ -124,7 +124,7 @@ def look(R, pdf, svg):
             if min(p[2], q[2])-max(p[0], q[0]) > .25 and min(p[3], q[3])-max(p[1], q[1]) > .25: bad.append(f'文字重疊：「{a}」和「{b}」')
     S = []
     for p in g.get_drawings():
-        if 's' not in p['type'] or p.get('stroke_opacity') == 0: continue
+        if 's' not in p['type'] or p.get('stroke_opacity') == 0 or max(p['rect'].width, p['rect'].height) < .02: continue      # 零尺寸的空框（FreeCAD 26 會留）印不出來
         for i in p['items']:
             if i[0] == 'l': S.append((i[1].x*MM, i[1].y*MM, i[2].x*MM, i[2].y*MM))
             elif i[0] == 're': r = i[1]; S += [(r.x0*MM, r.y0*MM, r.x1*MM, r.y0*MM), (r.x1*MM, r.y0*MM, r.x1*MM, r.y1*MM), (r.x0*MM, r.y1*MM, r.x1*MM, r.y1*MM), (r.x0*MM, r.y0*MM, r.x0*MM, r.y1*MM)]
