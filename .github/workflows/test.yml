@@ -23,9 +23,9 @@ jobs:
           gh release download ${{ matrix.tag }} -R FreeCAD/FreeCAD -p "${{ matrix.file }}" -D $env:RUNNER_TEMP
           7z x "$env:RUNNER_TEMP\${{ matrix.file }}" "-o$env:RUNNER_TEMP\fc" -y | Select-Object -Last 3
           $e = Get-ChildItem "$env:RUNNER_TEMP\fc" -Recurse -Filter freecad.exe | Select-Object -First 1
-          "STEP2DRAWING_FREECAD=$($e.DirectoryName)" >> $env:GITHUB_ENV
+          "STEP2SHOPDRAWING_FREECAD=$($e.DirectoryName)" >> $env:GITHUB_ENV
       - run: pip install .
-      - run: step2drawing doctor
+      - run: step2shopdrawing doctor
       - run: python tests/run.py
       - run: python tests/fuzz.py ${{ github.run_number }} 16
       - uses: actions/upload-artifact@v5

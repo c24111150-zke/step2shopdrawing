@@ -3,7 +3,7 @@ requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "step2drawing"
+name = "step2shopdrawing"
 version = "1.0.0"
 description = "STEP 檔自動出加工圖（PDF、DXF），並用圖上的尺寸反推零件核對。STEP to dimensioned manufacturing drawings, with self-checking."
 readme = "README.md"
@@ -15,10 +15,10 @@ classifiers = ["Operating System :: Microsoft :: Windows", "Natural Language :: 
 dependencies = ["ezdxf>=1.4", "numpy>=2", "pillow>=11", "pymupdf>=1.25"]
 
 [project.scripts]
-step2drawing = "step2drawing:run"
+step2shopdrawing = "step2shopdrawing:run"
 
 [tool.setuptools]
-packages = ["step2drawing"]
+packages = ["step2shopdrawing"]
 
 [tool.setuptools.package-data]
-step2drawing = ["*.md"]
+step2shopdrawing = ["*.md"]

@@ -33,7 +33,7 @@ def ref(doc, v, x, y, tol=.02):
 def run(plan, out):
     R = json.load(open(plan, encoding='utf-8')); no = R['no']; W, H = R['sheet']['W'], R['sheet']['H']; os.makedirs(out, exist_ok=True); svg = f'{out}/{no}_sheet.svg'
     template.build(svg, R['sheet']['name'], W, H, R['title'], R['prim'])
-    if int(App.Version()[0]) >= 26 or os.environ.get('STEP2DRAWING_WHOLE_PX'): template.whole_px(svg)
+    if int(App.Version()[0]) >= 26 or os.environ.get('STEP2SHOPDRAWING_WHOLE_PX'): template.whole_px(svg)
     doc = App.newDocument(no.replace('-', '_'), hidden=True); pg = doc.addObject('TechDraw::DrawPage', 'Page'); tp = doc.addObject('TechDraw::DrawSVGTemplate', 'Template'); tp.Template = svg; pg.Template = tp; pg.ProjectionType = 'Third angle'; VW = {}; src = {}
     for q in R['views']:
         s = Part.Shape(); s.importBrep(q['brep']); kk = 'main' if not q['crop'] and not q['section'] else q['name']

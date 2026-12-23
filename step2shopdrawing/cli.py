@@ -1,13 +1,13 @@
 """STEP → 工程圖。
 
-  python -m step2drawing 零件.step                 出一張圖（沒有設定檔就先建一個，沒填的留白）
-  python -m step2drawing A.toml B.toml 資料夾      出好幾張；資料夾代表裡面全部的設定檔
-  python -m step2drawing check  零件.toml          不重畫，只重跑檢查
-  python -m step2drawing init   [零件.step …]      只建設定檔；沒給零件就建專案設定檔 step2drawing.toml
-  python -m step2drawing review 圖號               印出審查單；--save 答案.json 存檔；--status 看進度
-  python -m step2drawing release 圖號 …            檢查、待確認、審查全部過關才把檔案複製到「送加工」
-  python -m step2drawing selftest 圖號             故意把圖弄壞，確認檢查抓得到
-  python -m step2drawing doctor                    看電腦缺什麼
+  python -m step2shopdrawing 零件.step                 出一張圖（沒有設定檔就先建一個，沒填的留白）
+  python -m step2shopdrawing A.toml B.toml 資料夾      出好幾張；資料夾代表裡面全部的設定檔
+  python -m step2shopdrawing check  零件.toml          不重畫，只重跑檢查
+  python -m step2shopdrawing init   [零件.step …]      只建設定檔；沒給零件就建專案設定檔 step2shopdrawing.toml
+  python -m step2shopdrawing review 圖號               印出審查單；--save 答案.json 存檔；--status 看進度
+  python -m step2shopdrawing release 圖號 …            檢查、待確認、審查全部過關才把檔案複製到「送加工」
+  python -m step2shopdrawing selftest 圖號             故意把圖弄壞，確認檢查抓得到
+  python -m step2shopdrawing doctor                    看電腦缺什麼
 
 選項：--out 資料夾（預設 ./out）、--to 送加工的資料夾（預設 ./送加工）、--jobs 同時做幾件、--plan-only 只排版看預覽。
 結果：0 通過或待確認，1 失敗，2 用法或環境不對。"""
@@ -45,7 +45,7 @@ def render_once(items, work, jobs):
         d = f'{work}/_fc{i}'; os.makedirs(d, exist_ok=True); J = d+'/jobs.json'; json.dump(g, open(J, 'w', encoding='utf-8'))
         for f in (J+'.done',): os.path.exists(f) and os.remove(f)
         for a, _ in g: r = a.replace('plan.json', 'render.json'); os.path.exists(r) and os.remove(r)
-        e = dict(os.environ, PIPE_HERE=HERE, PIPE_JOBS=J, QT_QPA_FONTDIR=os.path.dirname(env.FONT), STEP2DRAWING_FREECAD=FC, QT_QPA_PLATFORM='offscreen'); P.append((subprocess.Popen([FC+'freecad.exe', '-u', d+'/u.cfg', '-s', d+'/s.cfg', HERE+'/render_fc.py'], env=e, stdout=open(d+'/log.txt', 'w'), stderr=subprocess.STDOUT), J)); bind(P[-1][0])
+        e = dict(os.environ, PIPE_HERE=HERE, PIPE_JOBS=J, QT_QPA_FONTDIR=os.path.dirname(env.FONT), STEP2SHOPDRAWING_FREECAD=FC, QT_QPA_PLATFORM='offscreen'); P.append((subprocess.Popen([FC+'freecad.exe', '-u', d+'/u.cfg', '-s', d+'/s.cfg', HERE+'/render_fc.py'], env=e, stdout=open(d+'/log.txt', 'w'), stderr=subprocess.STDOUT), J)); bind(P[-1][0])
     t = time.time()
     while time.time()-t < limit and any(p.poll() is None and not os.path.exists(J+'.done') for p, J in P): time.sleep(.5)
     for p, _ in P:
@@ -83,7 +83,7 @@ def make(cfgs, out, jobs, plan_only=False, check_only=False):
     r = check.finish(cfgs, out, work); print(f'{time.time()-t0:.0f} 秒，輸出在 {out}'); return r
 def main(argv=None):
     A = list(sys.argv[1:] if argv is None else argv); cmd = A.pop(0) if A and A[0] in ('make', 'check', 'init', 'review', 'release', 'selftest', 'doctor') else 'make'
-    a = argparse.ArgumentParser(prog='step2drawing', description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter, usage=argparse.SUPPRESS); a.add_argument('items', nargs='*', help=argparse.SUPPRESS)
+    a = argparse.ArgumentParser(prog='step2shopdrawing', description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter, usage=argparse.SUPPRESS); a.add_argument('items', nargs='*', help=argparse.SUPPRESS)
     for f, k in (('--out', dict(default='out')), ('--jobs', dict(type=int, default=2)), ('--plan-only', dict(action='store_true')), ('--save', {}), ('--status', dict(action='store_true')), ('--to', dict(default='送加工'))): a.add_argument(f, help=argparse.SUPPRESS, **k)
     o = a.parse_args(A); out = os.path.abspath(o.out).replace('\\', '/')
     if cmd == 'doctor':

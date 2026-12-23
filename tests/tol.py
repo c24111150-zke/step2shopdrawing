@@ -1,5 +1,5 @@
 """公差檢查的例子，不用 FreeCAD：python tests/tol.py"""
-import sys, os; sys.stdout.reconfigure(encoding='utf-8'); sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))+'/../step2drawing'); import tol; bad = 0
+import sys, os; sys.stdout.reconfigure(encoding='utf-8'); sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))+'/../step2shopdrawing'); import tol; bad = 0
 def run(hole=None, fit=None, cap=None, gen='ISO 2768:2026-m', pos=None, d=13.0, src='廠商', kind='孔徑', way='銑', key=None, special=None, bend=None, text=None, surf=None, base=None, more=()):
     C = {'一般公差': {'值': gen}, '加工法': way, '特別公差': special or [], '配合': fit or [], '_ability': {'銑': {k: {'正負': v, '來源': src, '出處': '測試用'} for k, v in (cap or {}).items()}}}
     if pos: C['孔位公差'] = {'值': pos}

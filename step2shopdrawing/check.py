@@ -244,7 +244,7 @@ def sources(R, C, fn, note):
         if k in C and C[k].get('出處'): q = C[k]; o += [f'- {k}：{q.get("值", q.get("名稱", ""))}{q.get("單位", "")}　{q.get("說明", "")}', f'  出處：{q["出處"]}']
     for k in ('特別公差', '孔註', '改形'):
         for q in C.get(k, []): o += [f'- {k}：'+'，'.join(f'{a} {b}' for a, b in q.items() if a != '出處'), f'  出處：{q["出處"]}']
-    o += ['- 標題欄的繪圖、單位、狀態：專案設定檔 step2drawing.toml；核准留白。', '- 圖框和標題欄：FreeCAD 內附的 ISO 5457 樣板檔（TechDraw/Templates/ISO），格子不動，欄名換成中文。', '- 尺寸標法和比例沒有另外引用標準。', '- 一般公差只管尺寸大小，不管孔位；孔位沒有另外標公差時列在待確認。', '', '## 註記', '']
+    o += ['- 標題欄的繪圖、單位、狀態：專案設定檔 step2shopdrawing.toml；核准留白。', '- 圖框和標題欄：FreeCAD 內附的 ISO 5457 樣板檔（TechDraw/Templates/ISO），格子不動，欄名換成中文。', '- 尺寸標法和比例沒有另外引用標準。', '- 一般公差只管尺寸大小，不管孔位；孔位沒有另外標公差時列在待確認。', '', '## 註記', '']
     for i, q in enumerate(C.get('註記', []), 1): short = q.get('關鍵') or ''.join(re.findall('[\u4e00-\u9fff]', q['文'])); o.append(f'- {i} {short}：圖上寫「{q["文"]}」，{q["出處"]}')
     if C.get('_tol'): o += ['', '## 公差檢查', '', '廠商做得到的誤差 ≤ 圖上的公差 ≤ 裝配能容許的誤差。ISO 2768 的數值照 1989 版表 1，2026 版沒有更新數值。', '']+[f'- {x}' for x in C['_tol']]
     if C['待確認']: o += ['', '## 待確認的值（沒有權威出處）', '']+[f'- {q["項目"]}：{q["說明"]}' for q in C['待確認']]

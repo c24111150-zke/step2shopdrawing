@@ -1,5 +1,5 @@
 """隨機產生零件，整條工具跑一次。python tests/fuzz.py [種子] [件數]。輸出在 tests/_tmp/fuzz_<種子>/"""
-import sys, os, subprocess, random, json; H = os.path.dirname(os.path.abspath(__file__)).replace('\\', '/'); sys.path.insert(0, H+'/../step2drawing'); import env; FC = env.freecad()
+import sys, os, subprocess, random, json; H = os.path.dirname(os.path.abspath(__file__)).replace('\\', '/'); sys.path.insert(0, H+'/../step2shopdrawing'); import env; FC = env.freecad()
 if len(sys.argv) > 1 and sys.argv[1] == 'make':
     sys.path.append(FC[:-1]); import FreeCAD
     import sys, os, random, math, FreeCAD as A, Part; V = A.Vector; D, seed, N = sys.argv[2], int(sys.argv[3]), int(sys.argv[4]); rd = random.Random(seed)
@@ -43,7 +43,7 @@ subprocess.run([FC+'python.exe', H+'/fuzz.py', 'make', D, seed, N], check=True);
 for f in sorted(os.listdir(D)):
     if f.endswith('.step'):
         n = f[:-5]; src = '"出處" = "工具測試用，不是真的零件"\n'; T.append(f'{D}/{n}.toml'); open(T[-1], 'w', encoding='utf-8').write(f'"圖號" = "{n}"\n"圖名" = "測試件"\n"版次" = "A"\n"日期" = "2026-12-23"\n\n["件數"]\n"值" = 1\n{src}\n["材料"]\n"值" = "鋁"\n{src}\n["一般公差"]\n"值" = "ISO 2768:2026-m"\n{src}')
-subprocess.run([sys.executable, H+'/../step2drawing/cli.py', *T, '--jobs', '3', '--out', D+'/out'], stdout=subprocess.DEVNULL); bad = 0
+subprocess.run([sys.executable, H+'/../step2shopdrawing/cli.py', *T, '--jobs', '3', '--out', D+'/out'], stdout=subprocess.DEVNULL); bad = 0
 for r in json.load(open(D+'/out/結果.json', encoding='utf-8')):
     print(r['no'], r['status']); bad += r['status'] == '失敗'
     if r['status'] == '失敗': [print('   ✗', k, '：', x[:230]) for k, L in r['checks'].items() for x in L[:4]]

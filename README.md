@@ -1,4 +1,4 @@
-# step2drawing
+# step2shopdrawing
 給一個零件的 STEP 檔和一個設定檔，自動出加工圖（PDF、DXF），再拿圖上的尺寸和 STEP 比對。
 
 ![範例](docs/MNT-04.png)
@@ -9,15 +9,15 @@
 需要 Python 3.12 以上和微軟正黑體。
 ```powershell
 winget install FreeCAD.FreeCAD
-python -m pip install git+https://github.com/c24111150-zke/step2drawing
-python -m step2drawing doctor
+python -m pip install git+https://github.com/c24111150-zke/step2shopdrawing
+python -m step2shopdrawing doctor
 ```
-`doctor` 全部打勾才能出圖。Python 的 Scripts 資料夾在 PATH 裡的話，`python -m step2drawing` 可以縮寫成 `step2drawing`。FreeCAD 找不到時，把環境變數 `STEP2DRAWING_FREECAD` 設成它的資料夾。
+`doctor` 全部打勾才能出圖。Python 的 Scripts 資料夾在 PATH 裡的話，`python -m step2shopdrawing` 可以縮寫成 `step2shopdrawing`。FreeCAD 找不到時，把環境變數 `STEP2SHOPDRAWING_FREECAD` 設成它的資料夾。
 
 ## 三步驟出第一張圖
-1. 在專案資料夾執行 `python -m step2drawing init`，打開 `step2drawing.toml` 填繪圖人和單位。
-2. 執行 `python -m step2drawing 零件.step`。STEP 旁邊會多一個 `零件.toml`，並出一張草稿，沒填的欄位留白。
-3. 填 `零件.toml`，再執行一次 `python -m step2drawing 零件.step`。
+1. 在專案資料夾執行 `python -m step2shopdrawing init`，打開 `step2shopdrawing.toml` 填繪圖人和單位。
+2. 執行 `python -m step2shopdrawing 零件.step`。STEP 旁邊會多一個 `零件.toml`，並出一張草稿，沒填的欄位留白。
+3. 填 `零件.toml`，再執行一次 `python -m step2shopdrawing 零件.step`。
 
 `零件.toml` 預先列了「表面處理」和「材料牌號和調質」兩條待確認。定案後填好值，並刪掉對應的 `[["待確認"]]`。
 
@@ -40,17 +40,17 @@ python -m step2drawing doctor
 ## 送加工前
 先自己打開 PNG 看一次。再請沒參與製作的人（或代理）做兩部分審查：
 ```powershell
-python -m step2drawing review MNT-04               # 印出審查單：第一部分只看 PDF
-python -m step2drawing review --save 答案.json     # 存答案
-python -m step2drawing review MNT-04               # 第二部分：對出處和 STEP
-python -m step2drawing review --save 答案.json
-python -m step2drawing review --status             # 看誰還不能送、原因是什麼
-python -m step2drawing release MNT-04              # 全部過關才複製到 送加工\
+python -m step2shopdrawing review MNT-04               # 印出審查單：第一部分只看 PDF
+python -m step2shopdrawing review --save 答案.json     # 存答案
+python -m step2shopdrawing review MNT-04               # 第二部分：對出處和 STEP
+python -m step2shopdrawing review --save 答案.json
+python -m step2shopdrawing review --status             # 看誰還不能送、原因是什麼
+python -m step2shopdrawing release MNT-04              # 全部過關才複製到 送加工\
 ```
 `release` 把 PDF、DXF、STEP 複製到 `送加工\<圖號>_<版次>\`，`--to` 可換資料夾。圖、設定檔或 STEP 改過就要重出、重審。出圖時用了 `--out`，這些指令也要帶。
 
 ## 設定檔
-專案設定檔 `step2drawing.toml`（放在零件資料夾或上層）：
+專案設定檔 `step2shopdrawing.toml`（放在零件資料夾或上層）：
 ```toml
 ["標題欄"]
 "繪圖" = "繪圖人"
@@ -82,7 +82,7 @@ step = "MNT-04.step"          # 相對這個設定檔；不寫就找 <圖號>.st
 "說明" = "還沒決定，圖上沒標"
 "擋加工" = true
 ```
-出處：引檔案寫 `檔案.md「原文」`。路徑從 `step2drawing.toml` 所在資料夾算起，路徑不能有空格，不寫行號。原文照抄且在同一行。程式只核對 `.md`、`.txt`、`.py`、`.toml`；型錄、標準、口頭決定寫清楚來源，自己核對。
+出處：引檔案寫 `檔案.md「原文」`。路徑從 `step2shopdrawing.toml` 所在資料夾算起，路徑不能有空格，不寫行號。原文照抄且在同一行。程式只核對 `.md`、`.txt`、`.py`、`.toml`；型錄、標準、口頭決定寫清楚來源，自己核對。
 
 選用欄位和段落（除 `待確認` 外都要 `出處`）：
 | 名稱 | 用途和欄位 |
@@ -95,7 +95,7 @@ step = "MNT-04.step"          # 相對這個設定檔；不寫就找 <圖號>.st
 | `[["特別公差"]]` | 某個距離另給公差：`尺寸`、`上`、`下`（數字） |
 | `[["改形"]]` | 模型的圓孔改成定案孔形：`孔`（原直徑）、`孔數`、`做法`（`D形` 或 `換直徑`）、`直徑`；D 形再加 `平邊距中心`、`平邊方向` |
 | `["型材"]` | 定長型材：`名稱`、`斷面`（斷面 JSON 檔，寫法見下） |
-| `["檢查"]` | 寫在 `step2drawing.toml`。`外掛` = 自訂檢查的 `.py`，提供 `check(R, C, d)`，回傳（不通過, 略過）兩個清單 |
+| `["檢查"]` | 寫在 `step2shopdrawing.toml`。`外掛` = 自訂檢查的 `.py`，提供 `check(R, C, d)`，回傳（不通過, 略過）兩個清單 |
 
 斷面 JSON：座標單位 mm，x 是離開孔那一面的距離，y 沿寬度；`孔面` 是有孔那片壁的 x 範圍，`指` 是引線指的點。
 ```json
@@ -118,7 +118,7 @@ step = "MNT-04.step"          # 相對這個設定檔；不寫就找 <圖號>.st
 "算法" = "怎麼算出來的"
 "出處" = "計算.md「檔案裡的原文」"
 ```
-`step2drawing.toml` 寫廠商做得到多少，每種加工法一組：
+`step2shopdrawing.toml` 寫廠商做得到多少，每種加工法一組：
 ```toml
 ["加工能力"."雷射切割"."孔徑"]   # 項目：孔徑、孔位、外形、折彎角
 "正負" = 0.1                   # 示範用的數字，要換成你的廠商給的
@@ -149,7 +149,7 @@ step = "MNT-04.step"          # 相對這個設定檔；不寫就找 <圖號>.st
 - 字重疊、線壓字、出框、少畫輪廓、引線沒指到。
 - 標題欄空白、DXF 孔數不符或輪廓沒封閉。缺出處、原文找不到、圖上有「待確認」之類的字。
 
-檢查是拿圖和 STEP 比，不知道 STEP 本身對不對，也不知道你的需求。通過不保證圖正確。`python -m step2drawing selftest <圖號>` 會故意把圖弄壞，確認檢查抓得到。
+檢查是拿圖和 STEP 比，不知道 STEP 本身對不對，也不知道你的需求。通過不保證圖正確。`python -m step2shopdrawing selftest <圖號>` 會故意把圖弄壞，確認檢查抓得到。
 
 ## 支援的零件
 支援：平板、直角折板、有孔的定長型材（沒寫 `["型材"]` 時只支援等壁厚的直角方管）。圖紙 A3 到 A0，比例 5:1 到 1:10。
@@ -157,13 +157,13 @@ step = "MNT-04.step"          # 相對這個設定檔；不寫就找 <圖號>.st
 不支援：車削件、沒有孔的型材、外形有自由曲線、和主面不成直角的折邊、平板上沒貫穿的孔或沉頭。多實體的 STEP 只認一個實體的類型，且不能用 `改形`。長條件寬度方向的位置不全在左端時可能出不了圖。
 ## 在 Claude Code 裡用
 ```
-/plugin marketplace add c24111150-zke/step2drawing
-/plugin install step2drawing@step2drawing
+/plugin marketplace add c24111150-zke/step2shopdrawing
+/plugin install step2shopdrawing@step2shopdrawing
 ```
 ## 授權
 本程式是 MIT。相依的 PyMuPDF 是 AGPL／商用雙授權。FreeCAD 是 LGPL，需另外安裝。
 ## English summary
-step2drawing turns a single-part STEP file plus a TOML config into a dimensioned drawing (PDF, DXF)
+step2shopdrawing turns a single-part STEP file plus a TOML config into a dimensioned drawing (PDF, DXF)
 and checks the drawing against the STEP. Flat plates, right-angle bent sheets and drilled profiles only.
 Tested on Windows only; CLI and drawings are in Traditional Chinese. Requires FreeCAD and Python 3.12+.
 The checks cannot tell whether the STEP itself is correct. MIT licensed (PyMuPDF dependency is AGPL/commercial).

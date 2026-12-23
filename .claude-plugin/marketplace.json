@@ -1,7 +1,7 @@
 {
-  "name": "step2drawing",
-  "owner": { "name": "step2drawing contributors" },
+  "name": "step2shopdrawing",
+  "owner": { "name": "step2shopdrawing contributors" },
   "plugins": [
-    { "name": "step2drawing", "source": "./", "description": "STEP 檔自動出加工圖並自動檢查" }
+    { "name": "step2shopdrawing", "source": "./", "description": "STEP 檔自動出加工圖並自動檢查" }
   ]
 }

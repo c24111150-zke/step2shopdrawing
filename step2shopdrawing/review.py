@@ -14,7 +14,7 @@ def state(out, no):
     f = F(out, no)
     return ['沒有圖'] if not os.path.exists(f['圖']) else part_state(f, '一')+part_state(f, '二')
 def form(items, out):
-    if not items: print('要寫圖號，例如 python -m step2drawing review MNT-04'); return 2
+    if not items: print('要寫圖號，例如 python -m step2shopdrawing review MNT-04'); return 2
     S = open(H+'/審查單.md', encoding='utf-8').read().split('<!-- 第二部分 -->')
     for no in items:
         f = F(out, no)
@@ -22,13 +22,13 @@ def form(items, out):
         p = '一' if any('第一部分' in x for x in part_state(f, '一')) else '二'; Q = dict(PARTS)[p]
         print(S[0 if p == '一' else 1].strip()); print('\n要看的檔案：'); [print('  '+f[k]) for k in bound(f, p)]
         if p == '二': print('  設定檔、STEP 和出處：路徑寫在來源檔裡')
-        print(f'\n答案存成 JSON，再執行 python -m step2drawing review --save <檔案> --out "{out}"：'); print(json.dumps({'圖號': no, '部分': p, '雜湊': bound(f, p), '回答': {k: {'結果': '通過／不通過／看不出來', '理由': ''} for k in Q}}, ensure_ascii=False, indent=1))
+        print(f'\n答案存成 JSON，再執行 python -m step2shopdrawing review --save <檔案> --out "{out}"：'); print(json.dumps({'圖號': no, '部分': p, '雜湊': bound(f, p), '回答': {k: {'結果': '通過／不通過／看不出來', '理由': ''} for k in Q}}, ensure_ascii=False, indent=1))
     return 0
 def save(path, out):
     r = J(path); no = r['圖號']; f = F(out, no); Q = dict(PARTS)[r['部分']]; e = [k for k in Q if r['回答'].get(k, {}).get('結果') not in ('通過', '不通過', '看不出來') or len(r['回答'][k].get('理由', '')) < 6]
     why = '檔案已經不同，重新印審查單' if r['雜湊'] != bound(f, r['部分']) else f'{"、".join(e)} 沒有結果或理由' if e else '第一部分還沒存' if r['部分'] == '二' and any('第一部分' in x for x in part_state(f, '一')) else ''
     if why: print('沒存：', why); return 1
-    a = answers(f); a[r['部分']] = dict(雜湊=r['雜湊'], 回答=r['回答'], 時間=time.strftime('%Y-%m-%d %H:%M:%S')); json.dump(a, open(f['審查'], 'w', encoding='utf-8'), ensure_ascii=False, indent=1); print(f'已存 {no} 第{r["部分"]}部分'+(f'，再執行一次 python -m step2drawing review {no} --out "{out}" 做第二部分' if r['部分'] == '一' else '')); return 0
+    a = answers(f); a[r['部分']] = dict(雜湊=r['雜湊'], 回答=r['回答'], 時間=time.strftime('%Y-%m-%d %H:%M:%S')); json.dump(a, open(f['審查'], 'w', encoding='utf-8'), ensure_ascii=False, indent=1); print(f'已存 {no} 第{r["部分"]}部分'+(f'，再執行一次 python -m step2shopdrawing review {no} --out "{out}" 做第二部分' if r['部分'] == '一' else '')); return 0
 def results(out): return {r['no']: r for r in J(out+'/結果.json')} if os.path.exists(out+'/結果.json') else {}
 def blockers(out, no, r):
     """還不能送加工的原因；空的才放行"""
@@ -44,7 +44,7 @@ def status(out):
     for no in sorted(R): b = blockers(out, no, R[no]); print(no, R[no]['name'], '：', '可以送加工' if not b else '不能送加工'); [print('   ·', x) for x in b]
     return 0
 def release(items, out, to):
-    if not items: print('要寫圖號，例如 python -m step2drawing release MNT-04'); return 2
+    if not items: print('要寫圖號，例如 python -m step2shopdrawing release MNT-04'); return 2
     R = results(out); bad = 0
     for no in items:
         r = R.get(no); b = blockers(out, no, r)

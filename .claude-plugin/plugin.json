@@ -1,9 +1,9 @@
 {
-  "name": "step2drawing",
+  "name": "step2shopdrawing",
   "version": "1.0.0",
   "description": "把單一零件的 STEP 檔出成加工圖（PDF、DXF），自動檢查，並記錄每個值的出處。需要 Windows、FreeCAD、Python 3.12。",
-  "author": { "name": "step2drawing contributors" },
-  "repository": "https://github.com/c24111150-zke/step2drawing",
+  "author": { "name": "step2shopdrawing contributors" },
+  "repository": "https://github.com/c24111150-zke/step2shopdrawing",
   "license": "MIT",
   "keywords": ["STEP", "工程圖", "加工圖", "FreeCAD", "engineering drawing"]
 }

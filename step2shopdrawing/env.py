@@ -1,9 +1,9 @@
 """找 FreeCAD 和字型。只有這個檔知道東西裝在哪裡。"""
 import os, sys, glob, re, shutil
-FONT = os.environ.get('STEP2DRAWING_FONT') or os.path.join(os.environ.get('WINDIR', 'C:/Windows'), 'Fonts', 'msjh.ttc').replace('\\', '/')
+FONT = os.environ.get('STEP2SHOPDRAWING_FONT') or os.path.join(os.environ.get('WINDIR', 'C:/Windows'), 'Fonts', 'msjh.ttc').replace('\\', '/')
 def freecad():
     """FreeCAD 的 bin 資料夾，結尾有斜線；找不到回傳 None。順序：環境變數、Program Files（版本新的先）、使用者安裝、PATH"""
-    c = [os.environ.get('STEP2DRAWING_FREECAD', '')]
+    c = [os.environ.get('STEP2SHOPDRAWING_FREECAD', '')]
     if 'python' in os.path.basename(sys.executable).lower(): c.append(os.path.dirname(sys.executable))      # 已經在 FreeCAD 的 Python 裡
     ver = lambda p: [int(x) for x in re.findall(r'\d+', os.path.basename(p))]
     for b in (os.environ.get('ProgramFiles', 'C:/Program Files'), os.path.join(os.environ.get('LOCALAPPDATA', ''), 'Programs')): c += sorted(glob.glob(os.path.join(b, 'FreeCAD*')), key=ver, reverse=True)
@@ -16,6 +16,6 @@ def templates(): return os.path.normpath((freecad() or '')+'../data/Mod/TechDraw
 def doctor():
     """回傳 [(項目, 好不好, 說明)]"""
     import importlib.util as u; f = freecad(); r = [('Windows', os.name == 'nt', sys.platform), ('Python 3.12 以上', sys.version_info >= (3, 12), sys.version.split()[0]),
-        ('FreeCAD', bool(f), f or '找不到。執行 winget install FreeCAD.FreeCAD，或把環境變數 STEP2DRAWING_FREECAD 設成它的資料夾'), ('微軟正黑體', os.path.exists(FONT), FONT)]
+        ('FreeCAD', bool(f), f or '找不到。執行 winget install FreeCAD.FreeCAD，或把環境變數 STEP2SHOPDRAWING_FREECAD 設成它的資料夾'), ('微軟正黑體', os.path.exists(FONT), FONT)]
     if f: t = templates()+'A3_Landscape_ISO5457_advanced.svg'; r.append(('圖框樣板', os.path.exists(t), t))
-    return r+[(m, bool(u.find_spec(m)), '已安裝' if u.find_spec(m) else '重新安裝 step2drawing') for m in ('ezdxf', 'pymupdf', 'numpy', 'PIL')]
+    return r+[(m, bool(u.find_spec(m)), '已安裝' if u.find_spec(m) else '重新安裝 step2shopdrawing') for m in ('ezdxf', 'pymupdf', 'numpy', 'PIL')]

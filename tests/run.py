@@ -3,7 +3,7 @@ import subprocess, sys, json, glob, os, shutil
 H = os.path.dirname(os.path.abspath(__file__)).replace('\\', '/'); W = H+'/_tmp/run'; O = W+'/out'; bad = []; sys.stdout.reconfigure(encoding='utf-8')
 shutil.rmtree(W, ignore_errors=True); os.makedirs(W)
 def cli(*a, show=False):
-    r = subprocess.run([sys.executable, H+'/../step2drawing/cli.py', *a, '--out', O], cwd=W, capture_output=True); t = (r.stdout+r.stderr).decode('utf-8', 'replace').replace('\r\n', '\n'); print(t) if show else None; return r.returncode, t
+    r = subprocess.run([sys.executable, H+'/../step2shopdrawing/cli.py', *a, '--out', O], cwd=W, capture_output=True); t = (r.stdout+r.stderr).decode('utf-8', 'replace').replace('\r\n', '\n'); print(t) if show else None; return r.returncode, t
 def ok(name, c, info=''): print('✓' if c else '✗', name, '' if c else info); bad.extend([] if c else [name])
 def edit(f, a, b): s = open(f, encoding='utf-8').read(); assert a in s, a; open(f, 'w', encoding='utf-8').write(s.replace(a, b))
 res = lambda: {r['no']: r for r in json.load(open(O+'/結果.json', encoding='utf-8'))}
@@ -18,7 +18,7 @@ for n in ('MNT-04', 'BRK-03', 'TEST-T3'): rc, t = cli('selftest', n); ok(f'{n} �
 ok('有沒定案的值時不放行', cli('release', 'MNT-04')[0] == 1)
 T = W+'/MNT-04.toml'; s = open(T, encoding='utf-8').read(); s = s[:s.index('[["待確認"]]')]+'["孔位公差"]\n"值" = "±0.2"\n"出處" = "測試用"\n'
 fit = lambda o, lo, hi: f'\n[["配合"]]\n"對象" = "{o}"\n"配合" = "測試件"\n"下" = {lo}\n"上" = {hi}\n"算法" = "測試用"\n"出處" = "測試用"\n'
-P = W+'/step2drawing.toml'; p0 = open(P, encoding='utf-8').read(); ab = lambda src, **k: open(P, 'w', encoding='utf-8').write(p0+''.join(f'\n["加工能力"."銑"."{a}"]\n"正負" = {v}\n"來源" = "{src}"\n"出處" = "測試用"\n' for a, v in k.items()))
+P = W+'/step2shopdrawing.toml'; p0 = open(P, encoding='utf-8').read(); ab = lambda src, **k: open(P, 'w', encoding='utf-8').write(p0+''.join(f'\n["加工能力"."銑"."{a}"]\n"正負" = {v}\n"來源" = "{src}"\n"出處" = "測試用"\n' for a, v in k.items()))
 s0 = s; put = lambda x: open(T, 'w', encoding='utf-8').write(x); st = lambda: (cli('check', T), res()['MNT-04'])[1]
 put(s0); cli(T); r = st(); ok('沒寫加工法和配合：待確認並擋加工，不是失敗', r['status'] == '待確認' and '加工法' in r['must'] and '孔位的配合' in r['must'], str(r['must']))
 s = s0.replace('step = "MNT-04.step"\n', 'step = "MNT-04.step"\n"加工法" = "銑"\n')+fit('孔位', -.25, .25)+fit('Ø8.5', -.05, .3); assert '"加工法"' in s

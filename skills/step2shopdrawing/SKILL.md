@@ -1,32 +1,32 @@
 ---
-name: step2drawing
+name: step2shopdrawing
 description: 把單一零件的 STEP 檔出成加工圖（PDF、DXF）並自動檢查。使用者說「把 STEP 出工程圖」「畫加工圖」「出三視圖」「要送加工的圖」、STEP to drawing 時使用。支援平板、直角折板、有孔的定長型材。不適用：解釋用的示意圖、車削件、3D 列印。
 ---
 
-# step2drawing
+# step2shopdrawing
 出圖和檢查由程式做。你負責找有依據的值、看圖、安排審查。只在 Windows 測過。
 
 ## 1. 確認環境
 ```powershell
-python -m step2drawing doctor
+python -m step2shopdrawing doctor
 ```
 沒有這個指令，先告訴使用者要裝什麼，再安裝（需要 Python 3.12 以上）：
 ```powershell
 winget install FreeCAD.FreeCAD
-python -m pip install git+https://github.com/c24111150-zke/step2drawing
+python -m pip install git+https://github.com/c24111150-zke/step2shopdrawing
 ```
 ## 2. 出草稿
 在專案資料夾執行：
 ```powershell
-python -m step2drawing init            # 建 step2drawing.toml，已經有就不動
-python -m step2drawing 零件.step        # 建 零件.toml 並出草稿
+python -m step2shopdrawing init            # 建 step2shopdrawing.toml，已經有就不動
+python -m step2shopdrawing 零件.step        # 建 零件.toml 並出草稿
 ```
 一件通常 1 到 2 分鐘，指令的逾時設 10 分鐘。
 
 只想看排版加 `--plan-only`，預覽在 `out\_work\<圖號>\preview.png`。
 
 ## 3. 填設定檔
-從使用者的需求、清單、文件找值，填進 `零件.toml`。繪圖人和單位填在 `step2drawing.toml` 的 `["標題欄"]`。
+從使用者的需求、清單、文件找值，填進 `零件.toml`。繪圖人和單位填在 `step2shopdrawing.toml` 的 `["標題欄"]`。
 
 - 要填：`圖名`、`件數`、`材料`、`一般公差`。有依據再加 `表面處理`、`孔位公差`；折板再加 `折彎內R`、`折彎角公差`。範本只列必填的，其他段落自己加。
 - 板厚由程式從模型量出來標在圖上，`材料` 只寫材料。
@@ -39,7 +39,7 @@ python -m step2drawing 零件.step        # 建 零件.toml 並出草稿
 ```toml
 "出處" = "資料夾/需求.md「檔案裡的原文」"
 ```
-路徑從 `step2drawing.toml` 所在資料夾算起，用 `/`，路徑不能有空格（原文可以有）。原文照抄且在同一行。不寫行號。程式只核對 `.md`、`.txt`、`.py`、`.toml`；型錄、標準、使用者口頭決定要寫清楚是什麼、哪一天，自己核對。
+路徑從 `step2shopdrawing.toml` 所在資料夾算起，用 `/`，路徑不能有空格（原文可以有）。原文照抄且在同一行。不寫行號。程式只核對 `.md`、`.txt`、`.py`、`.toml`；型錄、標準、使用者口頭決定要寫清楚是什麼、哪一天，自己核對。
 
 規矩：
 - 沒有依據的值不准自己編。留白，或寫成待確認：
@@ -58,14 +58,14 @@ python -m step2drawing 零件.step        # 建 零件.toml 並出草稿
 程式會查：廠商做得到的誤差 ≤ 圖上的公差 ≤ 裝配能容許的誤差。要填三樣，寫法見 README「公差檢查」：
 - `[["配合"]]`：這個孔和什麼配合、容許偏差多少、怎麼算的。每個單獨標公差的尺寸都要有；要裝東西的孔只用一般公差，也要寫。長圓孔和方孔只管一邊時加 `"邊"`。
 - `"加工法"`：這個零件用哪種加工法。
-- `["加工能力"]`（在 `step2drawing.toml`）：廠商做得到的誤差。廠商沒有親口或書面給過，`來源` 就寫 `推估`。不准為了過關寫成 `廠商`。
+- `["加工能力"]`（在 `step2shopdrawing.toml`）：廠商做得到的誤差。廠商沒有親口或書面給過，`來源` 就寫 `推估`。不准為了過關寫成 `廠商`。
 
 有鍍層或塗層時，問清楚尺寸是處理前還是處理後，寫進 `["表面處理"]` 的 `"尺寸"`。
 `<圖號>_來源.md` 最後會列「沒查的尺寸」，回報時告訴使用者。
 
 說裝不起來或做不到時，先建議把孔放大或改長圓孔，再考慮更緊的公差。改尺寸要使用者決定。
 
-填完再跑 `python -m step2drawing 零件.step`。
+填完再跑 `python -m step2shopdrawing 零件.step`。
 
 ## 4. 失敗時
 讀指令印出的 `✗` 行，依序查：
@@ -73,7 +73,7 @@ python -m step2drawing 零件.step        # 建 零件.toml 並出草稿
 0. `裝得起來`、`廠商做得到` 沒過：不是程式壞，是公差或設計要改，告訴使用者。
 1. 設定檔：格式、出處原文、`孔註` 和 `特別公差` 是否對得到圖上的孔或尺寸、`改形` 的孔數。
 2. 模型：自由曲線、沒貫穿的孔或沉頭、斜的折邊、STEP 版本。車削件等不支援的形狀直接告訴使用者。
-3. 環境：`python -m step2drawing doctor`。
+3. 環境：`python -m step2shopdrawing doctor`。
 
 修不好就維持失敗，把訊息和原因告訴使用者。不要為了過關改值。
 
@@ -86,7 +86,7 @@ python -m step2drawing 零件.step        # 建 零件.toml 並出草稿
 派一個沒參與製作的子代理。提示詞只寫：
 
 > 執行下面的指令，照印出的審查單做完並存檔。
-> `python -m step2drawing review <圖號>`
+> `python -m step2shopdrawing review <圖號>`
 
 審查有兩部分：第一部分只看 PDF，第二部分對出處和 STEP。第一部分存檔後，再執行一次同一個指令做第二部分。出圖時用了 `--out`，指令要帶同一個 `--out`。
 
@@ -94,8 +94,8 @@ python -m step2drawing 零件.step        # 建 零件.toml 並出草稿
 
 ## 7. 放行
 ```powershell
-python -m step2drawing review --status
-python -m step2drawing release <圖號>
+python -m step2shopdrawing review --status
+python -m step2shopdrawing release <圖號>
 ```
 `release` 印出「可以送加工」之後，才可以對使用者說能送加工。狀態「通過」不算。送加工的檔案在 `送加工\<圖號>_<版次>\`。
 

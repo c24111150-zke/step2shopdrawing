@@ -1,6 +1,6 @@
 """讀零件設定檔和專案設定檔（TOML）。寫上圖的值都要有出處；沒填的留白，列入待確認，不會自己編。"""
 import tomllib, os, re, datetime
-PROJECT = 'step2drawing.toml'
+PROJECT = 'step2shopdrawing.toml'
 def project(d):
     """從 d 往上找專案設定檔；回傳 (專案資料夾, 內容)"""
     q = os.path.abspath(d)
