@@ -1,7 +1,8 @@
 """隨機產生零件，整條工具跑一次。python tests/fuzz.py [種子] [件數]。輸出在 tests/_tmp/fuzz_<種子>/"""
 import sys, os, subprocess, random, json; H = os.path.dirname(os.path.abspath(__file__)).replace('\\', '/'); sys.path.insert(0, H+'/../step2drawing'); import env; FC = env.freecad()
 if len(sys.argv) > 1 and sys.argv[1] == 'make':
-    sys.path.append(FC[:-1]); import FreeCAD as A, Part, math; V = A.Vector; D, seed, N = sys.argv[2], int(sys.argv[3]), int(sys.argv[4]); rd = random.Random(seed)
+    sys.path.append(FC[:-1]); import FreeCAD
+    import sys, os, random, math, FreeCAD as A, Part; V = A.Vector; D, seed, N = sys.argv[2], int(sys.argv[3]), int(sys.argv[4]); rd = random.Random(seed)
     cyl = lambda d, p, ax, L: Part.makeCylinder(d/2, L, V(*p), V(*ax))
     def cuts(W, H_, T, put, big=True):      # 面上隨機放孔，互不相碰、離邊有距離
         used = []; C = []

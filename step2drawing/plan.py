@@ -1,6 +1,8 @@
 """STEP＋設定檔 → 整張圖的內容（視圖、比例、尺寸、註記、位置），存成 plan.json。
 用 FreeCAD 內附 python 跑，不開視窗。規則只看幾何，不看圖號。"""
-import sys, os, re, json, math, copy, hashlib; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import env; sys.path.append(env.freecad()[:-1])
+import sys, os; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import env; sys.path.append(env.freecad()[:-1])
+import FreeCAD      # 26.3 版匯入時會清掉主程式已經匯入的名稱，所以其他模組都放在它後面匯入
+import sys, os, re, json, math, copy, hashlib, env
 import FreeCAD as App, Part, geom as G, cfg as C
 from page import Page, spread, tw, seg_box
 from collections import Counter, defaultdict
