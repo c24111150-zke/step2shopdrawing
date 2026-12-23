@@ -23,18 +23,21 @@ def load(path):
     except tomllib.TOMLDecodeError as e: c = {}; err.append(f'設定檔格式錯誤：{e}')
     val = lambda k: c.get(k, {}).get('值') if isinstance(c.get(k), dict) else c.get(k); wait = c.setdefault('待確認', []); blank = []
     c.setdefault('圖號', os.path.splitext(os.path.basename(path))[0]); c.setdefault('圖名', ''); c.setdefault('版次', 'A'); c.setdefault('日期', '')
-    for k in ('件數', '材料', '表面處理', '一般公差', '孔位公差'):
+    for k in ('件數', '材料', '表面處理', '一般公差', '孔位公差', '折彎角公差', '折彎內R'):
         q = c.get(k)
         if q is None or val(k) in (None, ''): continue
         if not isinstance(q, dict): err.append(f'「{k}」要寫成 ["{k}"] 段落，裡面有 "值" 和 "出處"'); c[k] = {'值': q, '出處': '（沒寫）'}
         elif not q.get('出處'): err.append(f'「{k}」沒有寫出處')
-    for k in ('表面處理', '孔位公差'):
+    for k in ('表面處理', '孔位公差', '折彎角公差', '折彎內R'):
         if k in c and val(k) in (None, ''): del c[k]
     for g in ('特別公差', '註記', '改形', '孔註'):
         for q in c.get(g, []):
             if not q.get('出處'): err.append(f'[[{g}]]「{q.get("文") or q.get("孔") or q.get("尺寸")}」沒有寫出處')
     if '型材' in c and not c['型材'].get('出處'): err.append('「型材」沒有寫出處')
     for q in [x for v in c.values() for x in (v if isinstance(v, list) else [v]) if isinstance(x, dict) and x.get('出處')]: cite(q['出處'], err, root)
+    if '折彎角公差' in c: c.setdefault('註記', []).append({'文': f'折彎角公差 {val("折彎角公差")}', '關鍵': '折彎角公差', '出處': c['折彎角公差'].get('出處', '')})
+    c['_ability'] = prj.get('加工能力', {})
+    for q in [q for m in c['_ability'].values() if isinstance(m, dict) for q in m.values() if isinstance(q, dict) and q.get('出處')]: cite(q['出處'], err, root)
     t = prj.get('標題欄', {}); own = t.get('單位', ''); own = [own] if isinstance(own, str) else list(own); own = (own+['', '', ''])[:3]
     for k, v in [(k, val(k)) for k in ('圖名', *VALUES, '日期')]+[('繪圖', t.get('繪圖')), ('單位', own[0])]:
         if v in (None, ''): blank.append(TITLE[k]); wait.append({'項目': k, '說明': f'還沒填，標題欄留白（寫在 {PROJECT} 的 [標題欄]）' if k in ('繪圖', '單位') else '還沒填，標題欄留白', '擋加工': True})
@@ -53,6 +56,7 @@ NEW = '''# {no} 的設定檔。只填有依據的值；不知道就留空，圖�
 "版次" = "A"
 "日期" = "{day}"
 step = "{step}"
+# "加工法" = ""        # 專案設定檔 [加工能力] 裡的名字，例如 "雷射切割"；兩種以上寫成 ["雷射切割", "折床"]
 
 ["件數"]
 "值" = ""
@@ -88,6 +92,13 @@ PRJ = '''# 這個資料夾底下所有零件共用的設定
 "單位" = ["", ""]        # 最多三行，例如 ["公司名稱", "部門名稱"]
 "狀態" = "審核中"
 # "部門" = ""
+
+# 廠商做得到的誤差，每種加工法一段。沒有問過廠商的值，"來源" 寫 "推估"，圖就不會放行。
+# 可以寫的項目：孔徑、孔位、外形、折彎角（單位 mm，折彎角是度）
+# ["加工能力"."雷射切割"."孔徑"]
+# "正負" = 0
+# "來源" = "廠商"
+# "出處" = ""
 
 # ["檢查"]
 # "外掛" = "我的檢查.py"      # 選用：自己的檢查程式，裡面要有 check(R, C, d)

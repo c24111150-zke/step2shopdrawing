@@ -90,6 +90,7 @@ NOTED = set()      # 設定檔 [[孔註]] 點名的開口：標大小和中心
 by_center = lambda k, n, s: k[0] in ('hole', 'slot', 'dhole') or (k[0] == 'rect' and size_text(k) in NOTED) or (k[0] == 'rect' and n >= 2 and max(k[1], k[2])*s <= 45)
 
 # ───────────── 累進尺寸 ─────────────
+TIGHT = 1.0       # 同一側兩條延伸線至少隔這麼遠（紙面 mm）才分得開
 def band(ctx, b, v, side, ent, level, runs=(), origin=True, h=TH):
     """ent: {座標: 圖內起點（離這一側外形線多遠，mm 模型）}"""
     if not ent: return level
@@ -112,7 +113,7 @@ def band(ctx, b, v, side, ent, level, runs=(), origin=True, h=TH):
         x, y = q(0, lv); ext(0, sp[0], 1); b.p.circle(x, y, .87, white=True); lbl('0', sp[0]); b.p.line([q(.87, lv), q(pos[-1], lv)])
     for c, a, a2, t in zip(cs, pos, sp[1:] if origin else sp, lab):
         ext(a, a2, -ent[c]*s); x, y = q(a, lv); dx, dy = q(a+1, lv); b.p.arrow(x, y, dx-x, dy-y, 2, .33); lbl(t, a2, tag=f'ord{k}')
-        ctx.add(t='lin', a=v.node(k, 0), b=v.node(k, c), text=t, val=float(t), how='累進', view=v.name)
+        ctx.add(t='lin', a=v.node(k, 0), b=v.node(k, c), text=t, val=float(t), how='累進', view=v.name, side=side, at=round(a, 3))
     for c0, c1, n, p in runs:
         if c0 in ent and c1 in ent:
             t = f'{n}×{num(p)}'; x, y = q((c0+c1)/2*s, lv+.9)
@@ -336,18 +337,20 @@ def face_block(ctx, name, v, faces, R, cfg, main=True, axes=(0, 1), long_bar=Fal
             if pre: A[c] = OO-min(o)
             else: B[c] = max(o)
         def cost(x): p = [0.]+[c*s for c in sorted(x)]; return max((abs(a-c) for a, c in zip(spread(p, GAP), p)), default=0)
+        tight = lambda x: sum((b_-a)*s < TIGHT for a, b_ in zip(sorted(x), sorted(x)[1:]))       # 同一側兩條線近到分不開的有幾處
         for P, Q, big in ((A, B, lambda o: max(o)), (B, A, lambda o: OO-min(o))):       # 只有一兩個就併到另一側
             if P and Q and len(P) <= 2:
                 T = dict(Q); T.update({c: (big(E[c])) for c in P})
-                if cost(T) <= 6: Q.clear(); Q.update(T); P.clear()
-        while max(cost(A), cost(B)) > 5:      # 一側太擠：把某一種孔整組移到對面
+                if cost(T) <= 6 and tight(T) <= tight(P)+tight(Q): Q.clear(); Q.update(T); P.clear()
+        score = lambda x, y: (tight(x)+tight(y), max(cost(x), cost(y)))
+        while score(A, B)[0] or score(A, B)[1] > 5:      # 一側太擠或兩條線分不開：把某一種孔整組移到對面
             best = None
             for g in {q for c in E for q in own[kk][c]}:
                 for P, Q, big in ((A, B, lambda o: max(o)), (B, A, lambda o: OO-min(o))):
                     mv = [c for c in P if own[kk][c] == {g}]
                     if not mv or len(mv) == len(P): continue
-                    m = max(cost([c for c in P if c not in mv]), cost(list(Q)+mv))
-                    if m < max(cost(A), cost(B))-1 and (best is None or m < best[0]): best = (m, mv, P, Q, big)
+                    m = score([c for c in P if c not in mv], list(Q)+mv); now = score(A, B)
+                    if (m[0] < now[0] and m[1] <= max(8, now[1]) or m[0] == now[0] and m[1] < now[1]-1) and (best is None or m < best[0]): best = (m, mv, P, Q, big)
             if not best: break
             for c in best[1]: best[2].pop(c); best[3][c] = best[4](E[c])
         runs = {}
@@ -443,7 +446,7 @@ def callouts(ctx, blocks, cfg):
     rest = [k for k in G_ if k not in solo]; one = len(rest) == 1; big_ = max((k for k in rest if k[0] == 'hole'), key=lambda k: sum(len(f) for _, f in G_[k]), default=None) if ctx.plain else None
     for k, bl in sorted(G_.items(), key=lambda q: q[0] in solo or one):
         n = sum(len(fs) for _, fs in bl); t = size_text(k); q = hole_note(cfg, t); tx = (q.get('文') or t) if q else t; tx += f' {q["公差"]}' if q and q.get('公差') else ''
-        ctx.add(t='size', key=list(k), n=n, text=tx if n == 1 and (one or k in solo) else f'{n}×{tx}', show=tx)
+        ctx.add(t='size', key=list(k), n=n, text=tx if n == 1 and (one or k in solo) else f'{n}×{tx}', show=tx, name=t, note={a: q[a] for a in ('文', '公差') if q.get(a)} if q else {})
         if one and any(b.name.startswith('det_') and getattr(b, 'dkey', None) == k for b in blocks): pass
         elif one or k in solo:
             d = next((b for b in blocks if b.views and b.views[0].crop and k in (getattr(b, 'grp', None) or {})), None); b, fs = (d, d.grp[k]) if d else bl[0]; v = b.views[0]; f = min(fs, key=lambda f: (f['u'], -f['v'])) if d else max(fs, key=lambda f: f['v'])

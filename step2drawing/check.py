@@ -2,7 +2,7 @@
 每一條都獨立讀 PDF／STEP／plan.json，不通過就標失敗。"""
 import os, sys, json, math, re, html, hashlib, importlib.util
 from collections import Counter, defaultdict
-import pymupdf, ezdxf, cfg, env
+import pymupdf, ezdxf, cfg, env, tol
 from ezdxf import units
 HERE = os.path.dirname(os.path.abspath(__file__)).replace('\\', '/'); MM = 25.4/72; TOL = .045
 nospace = lambda s: re.sub(r'\s', '', s)
@@ -193,8 +193,11 @@ def plugin(R, C, d):
     sp = importlib.util.spec_from_file_location('s2d_plugin', p); m = importlib.util.module_from_spec(sp); sp.loader.exec_module(m); return m.check(R, C, d)
 def auto(R, C):
     """模型看得出來、設定檔沒提到的待確認"""
-    P = near(R)+corners(R)
-    if R['kind'] == 'bent' and not any('折彎' in q['項目'] for q in C['待確認']): P.append(dict(項目='折彎內 R 和折彎角公差', 說明='圖上的內 R 照模型標，要確認廠商折得出來；折彎角公差沒有依據，圖上沒標', 擋加工=True))
+    P = near(R)+corners(R)+([] if any(q['項目'] == '看不清楚的座標' for q in C['待確認']) else close(R))
+    if R['kind'] == 'bent':
+        say = lambda *K: any(all(k in q['項目'] for k in K) for q in C['待確認'])
+        if '折彎內R' not in C and not say('折彎', 'R') and not say('折彎', '半徑'): P.append(dict(項目='折彎內 R', 說明='圖上的內 R 照模型標，要確認廠商折得出來。確認後寫 ["折彎內R"]', 擋加工=True))
+        if '折彎角公差' not in C and not say('折彎角'): P.append(dict(項目='折彎角公差', 說明='沒有依據，圖上沒標', 擋加工=True))
     return P
 
 # ───────────── 4. 附帶檔案 ─────────────
@@ -237,12 +240,13 @@ def rel(p, root):
     return q.replace(chr(92), '/')
 def sources(R, C, fn, note):
     v = lambda k: C[k]; o = [f'# {R["no"]} {C["圖名"]}　來源', '', f'零件形狀、尺寸、孔數：`{rel(R["step"], C["_root"])}`，SHA-256 `{R["sha256"]}`。', f'三個外形尺寸：{"、".join(num(x) for x in R["bbox"])}。', '']
-    for k in ('件數', '材料', '表面處理', '一般公差', '孔位公差', '型材'):
+    for k in ('件數', '材料', '表面處理', '一般公差', '孔位公差', '折彎角公差', '折彎內R', '型材'):
         if k in C and C[k].get('出處'): q = C[k]; o += [f'- {k}：{q.get("值", q.get("名稱", ""))}{q.get("單位", "")}　{q.get("說明", "")}', f'  出處：{q["出處"]}']
     for k in ('特別公差', '孔註', '改形'):
         for q in C.get(k, []): o += [f'- {k}：'+'，'.join(f'{a} {b}' for a, b in q.items() if a != '出處'), f'  出處：{q["出處"]}']
     o += ['- 標題欄的繪圖、單位、狀態：專案設定檔 step2drawing.toml；核准留白。', '- 圖框和標題欄：FreeCAD 內附的 ISO 5457 樣板檔（TechDraw/Templates/ISO），格子不動，欄名換成中文。', '- 尺寸標法和比例沒有另外引用標準。', '- 一般公差只管尺寸大小，不管孔位；孔位沒有另外標公差時列在待確認。', '', '## 註記', '']
     for i, q in enumerate(C.get('註記', []), 1): short = q.get('關鍵') or ''.join(re.findall('[\u4e00-\u9fff]', q['文'])); o.append(f'- {i} {short}：圖上寫「{q["文"]}」，{q["出處"]}')
+    if C.get('_tol'): o += ['', '## 公差檢查', '', '廠商做得到的誤差 ≤ 圖上的公差 ≤ 裝配能容許的誤差。ISO 2768 的數值照 1989 版表 1，2026 版沒有更新數值。', '']+[f'- {x}' for x in C['_tol']]
     if C['待確認']: o += ['', '## 待確認的值（沒有權威出處）', '']+[f'- {q["項目"]}：{q["說明"]}' for q in C['待確認']]
     T = list(dict.fromkeys([r['text'] for r in R['rec'] if r.get('text')]+[f'R{num(r["r"])}' for r in R['rec'] if 'r' in r])); H = [f'{n}×{t}'+(' 貫穿' if 'Ø' in t else '') for _, n, t in R['table']]
     o += ['', '## 圖上尺寸', '', '都從上面的 STEP 量出，出圖後再用圖上的數字重建零件，和 STEP 比對過。', '']+[f'- {t}' for t in T+H]+(['- 孔表用字：代號、數量×尺寸、未標代號的孔、貫穿'] if H else [])
@@ -252,6 +256,11 @@ def near(R):
     """模型裡差不到 0.1 mm 的座標：照模型標，但提醒確認是不是故意的"""
     X = defaultdict(set); [X[p[0]].add(round(p[1], 3)) for r in R['rec'] if r['t'] == 'lin' for p in (r['a'], r['b'])]; L = [(num(a), num(b)) for v in X.values() for a, b in zip(sorted(v), sorted(v)[1:]) if b-a < .1]
     return [dict(項目='相近的座標', 說明='、'.join(f'{a} 和 {b}' for a, b in L)+'（從模型最小邊量起）差不到 0.1 mm，圖照模型標，要確認是不是故意的')] if L else []
+def close(R):
+    """同一側兩條延伸線在紙上幾乎疊在一起，看不出哪個數字是哪個孔"""
+    X = defaultdict(dict); [X[r['view'], r['side']].update({r['at']: r['text']}) for r in R['rec'] if r['t'] == 'lin' and 'side' in r]
+    L = [f'{x[a]} 和 {x[b]}' for x in X.values() for a, b in zip(sorted(x), sorted(x)[1:]) if b-a < .5 and abs(float(x[a])-float(x[b])) >= .1]
+    return [dict(項目='看不清楚的座標', 說明='、'.join(L)+' 在紙上隔不到 0.5 mm，看不出哪個數字是哪個孔。放大看圖確認；看得懂就在設定檔寫同名的 [[待確認]]，"擋加工" = false', 擋加工=True)] if L else []
 def corners(R):
     L = sorted({r['text'] for r in R['rec'] if r['t'] == 'size' and r['key'][0] == 'rect' and ' R' not in r['text']}); f = [lp for f in R['faces'] for lp in f['loops'][1:] if len(lp) == 4 and all(g['k'] == 'line' for g in lp)]
     return [dict(項目='方孔內角', 說明='模型的方孔內角是尖角，圖照模型畫。刀具或雷射留下的圓角可以多大，要先決定或問加工廠')] if f else []
@@ -266,7 +275,9 @@ def one(c, out, work):
     if not R['ok']: K['排版'] = R['errors']; r['status'] = '失敗'; return r
     J = json.load(open(w+'/render.json', encoding='utf-8')) if os.path.exists(w+'/render.json') else dict(error='FreeCAD 沒有回應')
     if 'error' in J: K['出圖'] = [J['error'].strip().split('\n')[-1]]; r['status'] = '失敗'; return r
-    C['待確認'] += auto(R, C); r['pending'] = [q['項目'] for q in C['待確認']]; r['must'] = [q['項目'] for q in C['待確認'] if q.get('擋加工')]; R['blank'] = C['_blank']
+    K['裝得起來'], K['廠商做得到'], P_, C['_tol'] = tol.check(R, C); C['待確認'] += auto(R, C)+P_
+    if '折彎內R' in C and R['kind'] == 'bent': K['折彎內 R'] = [f'設定檔寫 {C["折彎內R"]["值"]}，模型是 {num(q["r"])}' for q in R['rec'] if q['t'] == 'bend' and str(C['折彎內R']['值']).lstrip('R') != num(q['r'])]
+    r['pending'] = [q['項目'] for q in C['待確認']]; r['must'] = [q['項目'] for q in C['待確認'] if q.get('擋加工')]; R['blank'] = C['_blank']
     R['notes'] = C.get('註記', []); R['qty'] = C['件數']['值']; R['explained'] = [r_['val'] for r_ in R['rec'] if r_['t'] == 'flat']+[m['直徑'] for m in C.get('改形', []) if '直徑' in m]
     if R['merge'] or R['log']: R['explained'] += [q['val'] for q in R['rec'] if q['t'] == 'lin']
     R['centers'] = [x for f in R['faces'] for lp in f['loops'][1:] if len(lp) > 1 for k in (0, 1) for z in [[g[e][k] for g in lp for e in ('a', 'b')]] for c in [(min(z)+max(z))/2] for x in (c, (f['w'], f['h'])[k]-c)]
