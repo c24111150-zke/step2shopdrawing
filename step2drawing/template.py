@@ -35,3 +35,20 @@ def overlay(prim):
             if q['rot'] and q['an'] != 'start': q = dict(q, y=round(q['box'][3], 3), an='start')      # 直寫的字一律從頭定位
             front.append(f'<text x="{q["x"]}" y="{q["y"]}" style="font-family:\'{FONT}\';font-size:{round(q["h"]*EM, 2)}px;text-anchor:{q["an"]};fill:#000;stroke:none"'+(f' transform="rotate(-90 {q["x"]} {q["y"]})"' if q['rot'] else '')+f'>{html.escape(q["t"])}</text>')
     return ''.join(o+back+front)+'</g>'
+def whole_px(path, N=100):
+    """FreeCAD 26 用的 Qt 會把字高的小數截掉（3.23 變 3）。把每個字放大 N 倍再縮回來，大小和位置就不會跑掉"""
+    import xml.etree.ElementTree as E
+    for m in sorted(re.findall(r'xmlns(?::(\w+))?="([^"]+)"', open(path, encoding='utf-8').read()), reverse=True): E.register_namespace(*m)      # 沒有前綴的最後登記，才會用它
+    t = E.parse(path); size = lambda e: re.search(r'font-size:\s*([\d.]+)', e.get('style', '')) or re.match(r'([\d.]+)', e.get('font-size', ''))
+    def big(e, z):
+        q = size(e); z = float(q[1]) if q else z
+        if q or e.tag.endswith('}text'): e.attrib.pop('font-size', None); e.set('style', f'font-size:{round(z*N)}px;'+re.sub(r'font-size:[^;]*;?', '', e.get('style', '')).strip('; '))
+        for k in ('x', 'y', 'dx', 'dy'):
+            if k in e.attrib: e.set(k, ' '.join(f'{float(v)*N:.4f}' for v in re.split(r'[ ,]+', e.get(k).strip())))
+        for c in e: big(c, z)
+    def walk(e, z):
+        q = size(e); z = float(q[1]) if q else z
+        for c in e:
+            if c.tag.endswith('}text'): big(c, z); c.set('transform', (c.get('transform', '')+f' scale({1/N})').strip())
+            else: walk(c, z)
+    walk(t.getroot(), 3.5); t.write(path, encoding='utf-8', xml_declaration=True)

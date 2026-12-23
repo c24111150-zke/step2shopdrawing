@@ -111,7 +111,13 @@ def look(R, pdf, svg):
         t = ''.join(s['text'] for s in l['spans']).strip(); b = [v*MM for v in l['bbox']]
         if t and inner(b):      # 字框縮到實際數字大小
             w, h = b[2]-b[0], b[3]-b[1]; b = [b[0]+.2, b[1]+h*.22, b[2]-.2, b[3]-h*.22] if w > h*.9 or len(t) < 2 else [b[0]+w*.22, b[1]+.2, b[2]-w*.22, b[3]-.2]; dimT.append((t, b))
-    A = T+dimT
+    # FreeCAD 26 起，圖框裡的字在 PDF 也是文字（1.1 是線條），會和排版清單的同一個字重複：位置和內容都相同的一對一劃掉，多出來的留著檢查
+    plain = lambda t: re.sub(r'[\s\u2e80-\u9fff]', '', t); left = list(T); rest = []
+    for t, b in dimT:
+        k = next((q for q in left if plain(q[0]) == plain(t) and math.dist(((q[1][0]+q[1][2])/2, (q[1][1]+q[1][3])/2), ((b[0]+b[2])/2, (b[1]+b[3])/2)) < 1.2), None)
+        if k: left.remove(k)
+        else: rest.append((t, b))
+    A = T+rest
     for i, (a, p) in enumerate(A):
         if not inner(p): bad.append(f'「{a}」超出圖框')
         for b, q in A[i+1:]:
