@@ -44,10 +44,12 @@ class Block:
         for v in s.views: v.X += dx; v.Y += dy
         for d in s.dims: d['pos'] = (d['pos'][0]+dx, d['pos'][1]+dy)
 
+def at_(v, k, c): i, g = v.node(k, c)[:2]; return i, round(g, 2)
 class Ctx:
     """整張圖共用：尺寸紀錄、已標過的節點、代號"""
-    def __init__(s): s.rec = []; s.merge = []; s.letters = iter('ABCDEFGHJKLMNPRSTUVW'); s.warn = []; s.tags = []
+    def __init__(s): s.ctr = set(); s.edge = set(); s.rec = []; s.merge = []; s.letters = iter('ABCDEFGHJKLMNPRSTUVW'); s.warn = []; s.tags = []
     def add(s, **k): s.rec.append(k)
+    def hole_at(s, v, k, c): return at_(v, k, c) in s.ctr-s.edge      # 這個座標只屬於孔心，沒有輪廓邊也在同一處
 
 def loop_poly_page(v, L): return [v.pg(q) for q in L.poly(36)]
 def draw_loop(b, v, L):    # 只登記佔用（線由 TechDraw 畫），預覽時畫出來
@@ -113,13 +115,13 @@ def band(ctx, b, v, side, ent, level, runs=(), origin=True, h=TH):
         x, y = q(0, lv); ext(0, sp[0], 1); b.p.circle(x, y, .87, white=True); lbl('0', sp[0]); b.p.line([q(.87, lv), q(pos[-1], lv)])
     for c, a, a2, t in zip(cs, pos, sp[1:] if origin else sp, lab):
         ext(a, a2, -ent[c]*s); x, y = q(a, lv); dx, dy = q(a+1, lv); b.p.arrow(x, y, dx-x, dy-y, 2, .33); lbl(t, a2, tag=f'ord{k}')
-        ctx.add(t='lin', a=v.node(k, 0), b=v.node(k, c), text=t, val=float(t), how='累進', view=v.name, side=side, at=round(a, 3))
+        ctx.add(t='lin', a=v.node(k, 0), b=v.node(k, c), text=t, val=float(t), how='累進', view=v.name, side=side, at=round(a, 3), ctr=ctx.hole_at(v, k, c))
     for c0, c1, n, p in runs:
         if c0 in ent and c1 in ent:
             t = f'{n}×{num(p)}'; x, y = q((c0+c1)/2*s, lv+.9)
             if side in ('top', 'bottom'): b.p.text(t, x, y if side == 'top' else y+h+.4, h, 'middle')
             else: b.p.text(t, x if side == 'left' else x+h+.6, y, h, 'middle', -90)
-            for i in range(1, n): ctx.add(t='lin', a=v.node(k, c0), b=v.node(k, round(c0+i*p, 4)), text=t, val=i*float(num(p)), how='間距', run=(n, p))
+            for i in range(1, n): ctx.add(t='lin', a=v.node(k, c0), b=v.node(k, round(c0+i*p, 4)), text=t, val=i*float(num(p)), ctr=True, how='間距', run=(n, p))
     return t0+.8+max(tw(t, h) for t in lab)+1.5
 
 def lin(ctx, b, v, k, c1, c2, at, st1, st2, h=DH, ref=False, tol=None, rec=True, txt=None):
@@ -150,7 +152,7 @@ def lin(ctx, b, v, k, c1, c2, at, st1, st2, h=DH, ref=False, tol=None, rec=True,
             b.p.line([(at, y0-(0 if L > 6 else 5)), (at, y1+(0 if L > 6 else 5))]); [b.p.arrow(at, y, 0, dy) for y, dy in ((y0, -1 if L > 6 else 1), (y1, 1 if L > 6 else -1))]
             if L > w+1.5 and L > 6: b.p.text(full, at-1, (y0+y1)/2, h, 'middle', -90, tag='lin')
             else: b.p.text(full, at+h*.4, y0-5.6 if L <= 6 else y0-1.2, h, 'start', -90, tag='lin')
-    if rec: ctx.add(t='lin', a=v.node(k, c1), b=v.node(k, c2), text=t0, val=float(t) if not txt else d, how='線性', ref=ref, tol=tol, view=v.name)
+    if rec: ctx.add(t='lin', a=v.node(k, c1), b=v.node(k, c2), text=t0, val=float(t) if not txt else d, how='線性', ctr=(ctx.hole_at(v, k, c1) or ctx.hole_at(v, k, c2)) and all(ctx.hole_at(v, k, c) or min(abs(c), abs(c-(v.w, v.h)[k])) < .01 for c in (c1, c2)), ref=ref, tol=tol, view=v.name)
 
 def leader(b, tip, txt, dirs, h=DH, r=0, dot=False, far=(9, 14, 20, 28, 38, 50, 65), dry=False):
     """引線標註：找一個不壓字、少壓線的位置"""
@@ -284,7 +286,7 @@ def face_block(ctx, name, v, faces, R, cfg, main=True, axes=(0, 1), long_bar=Fal
     for o, I in L:
         for x in [o]+I: draw_loop(b, v, x)
     ent = [defaultdict(set), defaultdict(set)]; rad = defaultdict(list); own = [defaultdict(set), defaultdict(set)]
-    def add(k, c, o, g=None): c = ctx.canon(v, k, c); ent[k][c].update(o); own[k][c].add(g)
+    def add(k, c, o, g=None): c = ctx.canon(v, k, c); ent[k][c].update(o); own[k][c].add(g); (ctx.ctr if g else ctx.edge).add(at_(v, k, c))
     grp = feat_groups(F); known = ctx.known; cl = []
     for o, _ in L: cl += small_clusters(v, o, v.w, v.h) if main else []
     inclus = {id(x) for c in cl for x in c['seg']}

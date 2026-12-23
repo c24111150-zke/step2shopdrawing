@@ -1,11 +1,12 @@
 """公差檢查的例子，不用 FreeCAD：python tests/tol.py"""
 import sys, os; sys.stdout.reconfigure(encoding='utf-8'); sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))+'/../step2drawing'); import tol; bad = 0
-def run(hole=None, fit=None, cap=None, gen='ISO 2768:2026-m', pos=None, d=13.0, src='廠商', kind='孔徑', way='銑', key=None, special=None, bend=None):
+def run(hole=None, fit=None, cap=None, gen='ISO 2768:2026-m', pos=None, d=13.0, src='廠商', kind='孔徑', way='銑', key=None, special=None, bend=None, text=None, surf=None, base=None, more=()):
     C = {'一般公差': {'值': gen}, '加工法': way, '特別公差': special or [], '配合': fit or [], '_ability': {'銑': {k: {'正負': v, '來源': src, '出處': '測試用'} for k, v in (cap or {}).items()}}}
     if pos: C['孔位公差'] = {'值': pos}
     if bend: C['折彎角公差'] = {'值': bend}
+    if surf: C['表面處理'] = {'值': surf, **({'尺寸': base} if base else {})}
     C['_val'] = lambda k: C.get(k, {}).get('值') if isinstance(C.get(k), dict) else C.get(k)
-    R = dict(rec=[dict(t='size', key=key or ['hole', d], name=f'Ø{d:g}' if not key else f'{key[1]:g}×{key[2]:g} 長圓孔', note={'公差': hole} if hole else {})], bbox=[], t=2); return tol.check(R, C)
+    R = dict(rec=[dict(t='size', key=key or ['hole', d], name=f'Ø{d:g}' if not key else f'{key[1]:g}×{key[2]:g} 長圓孔', note={a: b for a, b in (('公差', hole), ('文', text)) if b}), *more], bbox=[], t=2); return tol.check(R, C)
 F = lambda lo, hi, name='Ø13', **k: [{'對象': name, '配合': '螺牙 Ø12.7', '下': lo, '上': hi, '算法': '測試用', '出處': '測試用', **k}]
 def t(name, r, want):
     """want：'過'、'裝'（裝不起來）、'做'（做不到）、'等'（待確認且擋加工）"""
@@ -37,6 +38,26 @@ t('m 配合寫錯孔', run('±0.1', F(-.2, .3)+F(-.1, .1, 'Ø99'), ALL), '裝')
 t('n 特別公差查外形能力', run(None, F(-1.2, 0, '1530'), dict(孔徑=.1, 外形=.3), special=[{'尺寸': 1530, '上': -.5, '下': -1.0}]), '做')
 t('o 折彎角', run(None, F(-2, 2, '折彎角'), dict(孔徑=.1, 折彎角=1), bend='±1°'), '過')
 C = {'加工法': ['雷射', '折床'], '_ability': {'雷射': {'外形': {'正負': .1, '來源': '廠商', '出處': 'x'}}, '折床': {'外形': {'正負': .3, '來源': '推估', '出處': 'x'}}}}; ok = tol.ability(C, '外形')[:3] == ('折床', .3, False); bad += not ok; print('✓' if ok else '✗', 'p 兩種加工法取誤差大的')
+R2 = ['rect', 28, 47, 0]; RN = '28×47 長圓孔'
+t('q1 只有 47 標公差，28 要套一般公差', run(None, F(-.15, .15, RN), dict(孔徑=.05), key=R2, text='28×(47 +0.10/-0.05)'), '裝')
+t('q2 同上，配合放寬到兩邊都符合', run(None, F(-.2, .3, RN), dict(孔徑=.05), key=R2, text='28×(47 +0.10/-0.05)'), '過')
+t('q3 分不清公差是哪一邊的', run('+0.1/-0.05', F(-.3, .3, RN), dict(孔徑=.05), key=R2), '等')
+t('q4 同一個孔註寫了兩個公差', run(None, F(-.3, .3), dict(孔徑=.05), text='Ø13 +0.1/0 深 5 ±0.2'), '等')
+t('q5 「文」寫配合代號 H7', run(None, F(-.3, .3), dict(孔徑=.05), text='Ø13 H7'), '等')
+t('q6 兩邊各標各的', run(None, F(-.1, .1, RN), dict(孔徑=.05), key=R2, text='(28 ±0.1)×(47 ±0.05)'), '過')
+t('q7 「文」沒有公差', run(None, F(-.3, .3), dict(孔徑=.05), text='Ø13 貫穿，M12 用'), '過')
+t('r1 兩條配合，第二條不符', run('±0.1', F(-.2, .3)+F(-.05, .3), ALL), '裝')
+t('r2 兩條各自夠寬，交集比能力窄', run('±0.1', F(-.3, .1)+F(-.05, .3), dict(孔徑=.1)), '裝做')
+x = run('±0.1', F(-.3, -.1)+F(.1, .3), ALL); t('r3 兩條沒有交集', x, '裝'); ok = any('設計要改' in q for q in x[0]); bad += not ok; print('     ', '訊息有寫設計要改' if ok else '✗ 訊息沒寫設計要改')
+for v in (0, -.1, 'x', True, float('nan')): t(f's 加工能力寫 {v!r}', run('±0.001', F(-.2, .3), dict(孔徑=v)), '等')
+SL = '7×31 長圓孔'; K7 = ['slot', 7, 31]
+x = run(None, F(-.2, .2, SL, 邊=7), ALL, key=K7); t('t1 只管短邊，長邊不管', x, '過'); ok = any('31' in q and '沒查裝' in q for q in x[3]); bad += not ok; print('     ', '紀錄有寫長邊沒查' if ok else '✗ 紀錄沒寫長邊沒查')
+t('t2 兩邊分開寫', run(None, F(-.2, .2, SL, 邊=7)+F(-.5, .5, SL, 邊=31), ALL, key=K7), '過')
+t('t3 兩邊分開寫，長邊不符', run(None, F(-.2, .2, SL, 邊=7)+F(-.1, .1, SL, 邊=31), ALL, key=K7), '裝')
+t('t4 邊寫錯', run(None, F(-.2, .2, SL, 邊=8), ALL, key=K7), '裝')
+t('u1 有鍍層，沒說公差是鍍前還是鍍後', run('±0.1', F(-.2, .3), ALL, surf='鍍鋅'), '等')
+t('u2 有鍍層，寫了處理後', run('±0.1', F(-.2, .3), ALL, surf='鍍鋅', base='處理後'), '過')
+x = run('±0.1', F(-.2, .3), ALL, more=[dict(t='flat', val=5.54, text='5.54'), dict(t='lin', val=8, text='8', how='缺口')]); y = '\n'.join(x[3]); ok = '5.54' in y and '沒查' in y and '8' in y; bad += not ok; print('✓' if ok else '✗', 'v 平邊距和缺口尺寸列在沒查清單')
 for g, x, w in (('ISO 2768:2026-m', 13, .2), ('ISO 2768-mK', 30, .2), ('ISO 2768-1-f', 30.01, .15), ('ISO 2768-m', 3, .1), ('ISO 2768-c', 1039, 3), ('ISO 2768-f', 2500, None), ('±0.3', 50, .3), ('隨便', 5, None)):
     v = tol.general(g, x); ok = (v and v[1]) == w; bad += not ok; print('✓' if ok else '✗', g, x, '→', v)
 print('\n公差檢查：'+('全部通過' if not bad else f'{bad} 項沒過')); sys.exit(1 if bad else 0)

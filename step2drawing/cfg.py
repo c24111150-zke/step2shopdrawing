@@ -36,6 +36,7 @@ def load(path):
     if '型材' in c and not c['型材'].get('出處'): err.append('「型材」沒有寫出處')
     for q in [x for v in c.values() for x in (v if isinstance(v, list) else [v]) if isinstance(x, dict) and x.get('出處')]: cite(q['出處'], err, root)
     if '折彎角公差' in c: c.setdefault('註記', []).append({'文': f'折彎角公差 {val("折彎角公差")}', '關鍵': '折彎角公差', '出處': c['折彎角公差'].get('出處', '')})
+    if c.get('表面處理', {}).get('尺寸') in ('處理前', '處理後'): c.setdefault('註記', []).append({'文': f'圖上的尺寸和公差是表面{c["表面處理"]["尺寸"]}的尺寸', '關鍵': '表面處理', '出處': c['表面處理'].get('出處', '')})
     c['_ability'] = prj.get('加工能力', {})
     for q in [q for m in c['_ability'].values() if isinstance(m, dict) for q in m.values() if isinstance(q, dict) and q.get('出處')]: cite(q['出處'], err, root)
     t = prj.get('標題欄', {}); own = t.get('單位', ''); own = [own] if isinstance(own, str) else list(own); own = (own+['', '', ''])[:3]
@@ -96,7 +97,7 @@ PRJ = '''# 這個資料夾底下所有零件共用的設定
 # 廠商做得到的誤差，每種加工法一段。沒有問過廠商的值，"來源" 寫 "推估"，圖就不會放行。
 # 可以寫的項目：孔徑、孔位、外形、折彎角（單位 mm，折彎角是度）
 # ["加工能力"."雷射切割"."孔徑"]
-# "正負" = 0
+# "正負" = ""         # 大於 0 的數字，不加引號
 # "來源" = "廠商"
 # "出處" = ""
 
