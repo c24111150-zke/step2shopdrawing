@@ -10,14 +10,14 @@
 ```powershell
 winget install FreeCAD.FreeCAD
 python -m pip install git+https://github.com/c24111150-zke/step2drawing
-step2drawing doctor
+python -m step2drawing doctor
 ```
-`doctor` 全部打勾才能出圖。說找不到 `step2drawing` 時，改用 `python -m step2drawing`。FreeCAD 找不到時，把環境變數 `STEP2DRAWING_FREECAD` 設成它的資料夾。
+`doctor` 全部打勾才能出圖。Python 的 Scripts 資料夾在 PATH 裡的話，`python -m step2drawing` 可以縮寫成 `step2drawing`。FreeCAD 找不到時，把環境變數 `STEP2DRAWING_FREECAD` 設成它的資料夾。
 
 ## 三步驟出第一張圖
-1. 在專案資料夾執行 `step2drawing init`，打開 `step2drawing.toml` 填繪圖人和單位。
-2. 執行 `step2drawing 零件.step`。STEP 旁邊會多一個 `零件.toml`，並出一張草稿，沒填的欄位留白。
-3. 填 `零件.toml`，再執行一次 `step2drawing 零件.step`。
+1. 在專案資料夾執行 `python -m step2drawing init`，打開 `step2drawing.toml` 填繪圖人和單位。
+2. 執行 `python -m step2drawing 零件.step`。STEP 旁邊會多一個 `零件.toml`，並出一張草稿，沒填的欄位留白。
+3. 填 `零件.toml`，再執行一次 `python -m step2drawing 零件.step`。
 
 `零件.toml` 預先列了「表面處理」和「材料牌號和調質」兩條待確認。定案後填好值，並刪掉對應的 `[["待確認"]]`。
 
@@ -40,12 +40,12 @@ step2drawing doctor
 ## 送加工前
 先自己打開 PNG 看一次。再請沒參與製作的人（或代理）做兩部分審查：
 ```powershell
-step2drawing review MNT-04               # 印出審查單：第一部分只看 PDF
-step2drawing review --save 答案.json     # 存答案
-step2drawing review MNT-04               # 第二部分：對出處和 STEP
-step2drawing review --save 答案.json
-step2drawing review --status             # 看誰還不能送、原因是什麼
-step2drawing release MNT-04              # 全部過關才複製到 送加工\
+python -m step2drawing review MNT-04               # 印出審查單：第一部分只看 PDF
+python -m step2drawing review --save 答案.json     # 存答案
+python -m step2drawing review MNT-04               # 第二部分：對出處和 STEP
+python -m step2drawing review --save 答案.json
+python -m step2drawing review --status             # 看誰還不能送、原因是什麼
+python -m step2drawing release MNT-04              # 全部過關才複製到 送加工\
 ```
 `release` 把 PDF、DXF、STEP 複製到 `送加工\<圖號>_<版次>\`，`--to` 可換資料夾。圖、設定檔或 STEP 改過就要重出、重審。出圖時用了 `--out`，這些指令也要帶。
 
@@ -105,7 +105,7 @@ step = "MNT-04.step"          # 相對這個設定檔；不寫就找 <圖號>.st
 - 字重疊、線壓字、出框、少畫輪廓、引線沒指到。
 - 標題欄空白、DXF 孔數不符或輪廓沒封閉。缺出處、原文找不到、圖上有「待確認」之類的字。
 
-檢查是拿圖和 STEP 比，不知道 STEP 本身對不對，也不知道你的需求。通過不保證圖正確。`step2drawing selftest <圖號>` 會故意把圖弄壞，確認檢查抓得到。
+檢查是拿圖和 STEP 比，不知道 STEP 本身對不對，也不知道你的需求。通過不保證圖正確。`python -m step2drawing selftest <圖號>` 會故意把圖弄壞，確認檢查抓得到。
 
 ## 支援的零件
 支援：平板、直角折板、有孔的定長型材（沒寫 `["型材"]` 時只支援等壁厚的直角方管）。圖紙 A3 到 A0，比例 5:1 到 1:10。

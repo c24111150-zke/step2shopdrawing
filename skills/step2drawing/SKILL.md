@@ -8,20 +8,18 @@ description: 把單一零件的 STEP 檔出成加工圖（PDF、DXF）並自動�
 
 ## 1. 確認環境
 ```powershell
-step2drawing doctor
+python -m step2drawing doctor
 ```
 沒有這個指令，先告訴使用者要裝什麼，再安裝（需要 Python 3.12 以上）：
 ```powershell
 winget install FreeCAD.FreeCAD
 python -m pip install git+https://github.com/c24111150-zke/step2drawing
 ```
-裝好後還是找不到指令，就把後面的 `step2drawing` 都換成 `python -m step2drawing`。
-
 ## 2. 出草稿
 在專案資料夾執行：
 ```powershell
-step2drawing init            # 建 step2drawing.toml，已經有就不動
-step2drawing 零件.step        # 建 零件.toml 並出草稿
+python -m step2drawing init            # 建 step2drawing.toml，已經有就不動
+python -m step2drawing 零件.step        # 建 零件.toml 並出草稿
 ```
 只想看排版加 `--plan-only`，預覽在 `out\_work\<圖號>\preview.png`。
 
@@ -52,14 +50,14 @@ step2drawing 零件.step        # 建 零件.toml 並出草稿
 - 不要改 STEP。不要手動改圖（PDF、DXF、SVG、FCStd）。
 - 需求寫的孔數、尺寸，自己和圖對一次。程式只比圖和 STEP，不知道需求。
 
-填完再跑 `step2drawing 零件.step`。
+填完再跑 `python -m step2drawing 零件.step`。
 
 ## 4. 失敗時
 讀指令印出的 `✗` 行，依序查：
 
 1. 設定檔：格式、出處原文、`孔註` 和 `特別公差` 是否對得到圖上的孔或尺寸、`改形` 的孔數。
 2. 模型：自由曲線、沒貫穿的孔或沉頭、斜的折邊、STEP 版本。車削件等不支援的形狀直接告訴使用者。
-3. 環境：`step2drawing doctor`。
+3. 環境：`python -m step2drawing doctor`。
 
 修不好就維持失敗，把訊息和原因告訴使用者。不要為了過關改值。
 
@@ -72,7 +70,7 @@ step2drawing 零件.step        # 建 零件.toml 並出草稿
 派一個沒參與製作的子代理。提示詞只寫：
 
 > 執行下面的指令，照印出的審查單做完並存檔。
-> `step2drawing review <圖號>`
+> `python -m step2drawing review <圖號>`
 
 審查有兩部分：第一部分只看 PDF，第二部分對出處和 STEP。第一部分存檔後，再執行一次同一個指令做第二部分。出圖時用了 `--out`，指令要帶同一個 `--out`。
 
@@ -80,8 +78,8 @@ step2drawing 零件.step        # 建 零件.toml 並出草稿
 
 ## 7. 放行
 ```powershell
-step2drawing review --status
-step2drawing release <圖號>
+python -m step2drawing review --status
+python -m step2drawing release <圖號>
 ```
 `release` 印出「可以送加工」之後，才可以對使用者說能送加工。狀態「通過」不算。送加工的檔案在 `送加工\<圖號>_<版次>\`。
 

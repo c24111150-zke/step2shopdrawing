@@ -1,13 +1,13 @@
 """STEP → 工程圖。
 
-  step2drawing 零件.step                 出一張圖（沒有設定檔就先建一個，沒填的留白）
-  step2drawing A.toml B.toml 資料夾      出好幾張；資料夾代表裡面全部的設定檔
-  step2drawing check  零件.toml          不重畫，只重跑檢查
-  step2drawing init   [零件.step …]      只建設定檔；沒給零件就建專案設定檔 step2drawing.toml
-  step2drawing review 圖號               印出審查單；--save 答案.json 存檔；--status 看進度
-  step2drawing release 圖號 …            檢查、待確認、審查全部過關才把檔案複製到「送加工」
-  step2drawing selftest 圖號             故意把圖弄壞，確認檢查抓得到
-  step2drawing doctor                    看電腦缺什麼
+  python -m step2drawing 零件.step                 出一張圖（沒有設定檔就先建一個，沒填的留白）
+  python -m step2drawing A.toml B.toml 資料夾      出好幾張；資料夾代表裡面全部的設定檔
+  python -m step2drawing check  零件.toml          不重畫，只重跑檢查
+  python -m step2drawing init   [零件.step …]      只建設定檔；沒給零件就建專案設定檔 step2drawing.toml
+  python -m step2drawing review 圖號               印出審查單；--save 答案.json 存檔；--status 看進度
+  python -m step2drawing release 圖號 …            檢查、待確認、審查全部過關才把檔案複製到「送加工」
+  python -m step2drawing selftest 圖號             故意把圖弄壞，確認檢查抓得到
+  python -m step2drawing doctor                    看電腦缺什麼
 
 選項：--out 資料夾（預設 ./out）、--to 送加工的資料夾（預設 ./送加工）、--jobs 同時做幾件、--plan-only 只排版看預覽。
 結果：0 通過或待確認，1 失敗，2 用法或環境不對。"""
