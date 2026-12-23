@@ -19,9 +19,11 @@ import env; FC = env.freecad() or ''; STEP = ('.step', '.stp')
 def name(c): return os.path.splitext(os.path.basename(c))[0]
 def split(L, n): return [q for q in (L[i::n] for i in range(n)) if q]
 def plan(cfgs, work, jobs):
+    for c in cfgs: f = f'{work}/{name(c)}/plan.json'; os.path.exists(f) and os.remove(f)      # 不留上次的，免得當成這次的結果
     P = [subprocess.Popen([FC+'python.exe', HERE+'/plan.py', work]+g, stdout=subprocess.PIPE, stderr=subprocess.STDOUT) for g in split(cfgs, jobs)]
     for p in P: bind(p)
-    for p in P: print(p.communicate()[0].decode('utf-8', 'replace').strip())
+    T = [p.communicate()[0].decode('utf-8', 'replace').strip() for p in P]; print('\n'.join(T)); lost = [c for c in cfgs if not os.path.exists(f'{work}/{name(c)}/plan.json')]
+    if lost: raise SystemExit(f'排版程式沒跑起來（FreeCAD 在 {FC}）。上面是它的錯誤訊息。沒做的：'+'、'.join(map(name, lost)))
 _JOB = None
 def bind(p):
     """把子程序綁在這支程式上：這支程式不管怎麼結束，子程序都會跟著關，不會留在背景"""

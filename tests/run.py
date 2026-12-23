@@ -10,7 +10,7 @@ res = lambda: {r['no']: r for r in json.load(open(O+'/結果.json', encoding='ut
 def recs(): return {n: json.dumps([[r.get('text'), r.get('a'), r.get('b')] for r in json.load(open(f'{O}/_work/{n}/plan.json', encoding='utf-8')).get('rec', [])]) for n in N}
 for f in glob.glob(H+'/*.step')+glob.glob(H+'/../examples/*'): shutil.copy(f, W)
 N = sorted(os.path.basename(f)[:-5] for f in glob.glob(W+'/*.step'))
-cli(W, '--plan-only', '--jobs', '3'); a = recs(); rc, t = cli(W, '--jobs', '3', show=True); R = res()
+rc, t = cli(W, '--plan-only', '--jobs', '3'); rc and sys.exit(t); a = recs(); rc, t = cli(W, '--jobs', '3', show=True); R = res()
 ok('資料夾裡每一件都沒有失敗', rc == 0 and all(R[n]['status'] != '失敗' for n in N), t)
 ok('只給 STEP 也出得來，沒填的列待確認', '材料' in R['TEST-T1']['must'] and os.path.exists(O+'/TEST-T1/TEST-T1.pdf'))
 ok('排版兩次結果相同', a == recs())
