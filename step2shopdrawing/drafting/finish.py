@@ -403,7 +403,7 @@ def run(D, out=None):
     else:
         p = pymupdf.open(pdf); g = p[0]; g.insert_text((12*72/25.4, 7*72/25.4), "草稿：檢查沒有全過，不能使用", fontsize=14, fontname="DRAFT", fontfile=K.FONT, color=(.8, 0, 0)); p.save(pdf+"_"); p.close(); os.replace(pdf+"_", pdf); png(pdf, pdf[:-4]+".png", D.w)
     st = "失敗" if not ok else "待確認" if must else "通過"; r = dict(no=no, name=C["圖名"], status=st, checks=J, pending=[q["項目"] for q in C["待確認"]], must=must, skip=[], sheet=D.paper, scale=D.T["scale"], kind=D._M["kind"], worst=worst, rev=C["版次"], files=dict(step=C["_step"], cfg=C["_path"], dir=d))
-    if ok: r["sha"] = {k: check.sha(p) for k, p in dict(pdf=f(".pdf"), dxf=f(".dxf"), step=C["_step"], cfg=C["_path"]).items()}
+    if ok: r["sha"] = {k: check.sha(p) for k, p in dict(pdf=f(".pdf"), dxf=f(".dxf"), step=C["_step"], cfg=C["_path"]).items()}; r["basis"] = check.cfg.basis(C)
     results(root, no, lambda old: old.update({no: r}))
     print(f"{no} {C['圖名']}：{st}（{D.paper}，{D.T['scale']}，照圖重建最大差 {worst:.3f} mm）")
     for k, L in J.items():

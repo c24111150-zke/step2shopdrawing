@@ -102,6 +102,9 @@ def blockers(out, no, r):
     if 'sha' in r:
         now = dict(pdf=f'{out}/{no}/{no}.pdf', dxf=f'{out}/{no}/{no}.dxf', step=r['files']['step'], cfg=r['files']['cfg']); names = dict(pdf='PDF', dxf='DXF', step='STEP', cfg='設定檔')
         o += [f'檢查後 {names[k]} 改過或不見了，要重出' for k, p in now.items() if not os.path.exists(p) or sha(p) != r['sha'][k]]
+        if os.path.exists(now['cfg']):
+            import cfg; a, b = r.get('basis'), cfg.basis(cfg.load(now['cfg']))
+            o += ['這張圖是舊版工具出的，沒有記下依據檔，要重出'] if a is None else [f'檢查後 {k} 改過、新加或不見了，要重出' for k in sorted({*a, *b}) if a.get(k) != b.get(k)]
     return o+[f'還沒定案：{q}' for q in r['must']]+['審查：'+q for q in state(out, no)]
 def status(out):
     R = results(out)

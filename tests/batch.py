@@ -74,6 +74,12 @@ old(); m = stamp("TRY-04"), stamp("TRY-02"); rc, t = batch(); ok("工具換版�
 review("TRY-04", B1="出處還是不對"); rc, t = batch(); ok("重答還是沒過：算第二輪，停下來", "已經審了兩輪" in line(t, "TRY-04") and "停下來" in t, t); review("TRY-04"); rc, t = batch(); ok("改判通過：可以送加工，但把原來的原因印給使用者看", line(t, "TRY-04") == "可以送加工" and "給使用者看" in t and "B1 本來沒過" in t, t)
 edit(D["TRY-04"], "D.finish(); print(1)", "D.finish(); boom"); rc, t = batch(); rc, t2 = batch(); ok("腳本後來當掉：舊圖還在也不能算過，再跑也一樣", all("圖沒過" in line(x, "TRY-04") for x in (t, t2)) and rc == 1, t+t2)
 edit(D["TRY-04"], "D.finish(); boom", "D.finish()"); wr(D["TRY-04"], "raise SystemExit('★ FreeCAD 沒有產生結果：測試')\n"+rd(D["TRY-04"])); rc, t = batch(); rc, t2 = batch(); ok("FreeCAD 沒跑起來：告訴使用者，不派人重畫", all("FreeCAD 沒跑起來" in line(x, "TRY-04") and "派一位新代理畫" not in x for x in (t, t2)) and rc == 1, t+t2)
+X = []
+for i in range(3): wr(REQ, rd(REQ)+f"另一件零件 {i}。\n"); X.append((*batch("TRY-02"), stamp("TRY-02")))
+own = D["TRY-02"].replace("TRY-02_draw.py", "需求.md")
+ok("審完後共用的需求檔多寫別的零件：不重畫，照樣可以送加工", all(rc == 0 and line(t, "TRY-02") == "可以送加工" and "派一位" not in t for rc, t, _ in X) and len({m for *_, m in X}) == 1, X)
+X = [(wr(own, f"補充 {i}\n"), batch("TRY-02"))[1] for i in range(3)]; ok("零件自己的需求檔連改三次：每次自動重出、接回審查，不用派人", all(rc == 0 and line(t, "TRY-02") == "可以送加工" and "派一位" not in t for rc, t in X), X)
+wr(REQ, "\n".join(x+"（作廢）" if "TRY-02" in x and "件" in x and not x.startswith("#") else x for x in rd(REQ).split("\n"))); rc, t = batch("TRY-02"); ok("引用的那行加了作廢：不能直接放行", rc == 1 and "可以送加工" not in line(t, "TRY-02") and "出處引用的那幾行" in t, t)
 rc, t = batch("TRY-02", "沒有.toml"); ok("檔案不存在：回傳 2", rc == 2 and "找不到設定檔" in t, t)
 P = [subprocess.Popen([sys.executable, "-m", "step2shopdrawing.drafting", "batch", *NO], cwd=W, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=E) for _ in "ab"]; X = [p.communicate()[0].decode("utf-8", "replace") for p in P]; ok("同時跑兩個：不會互相蓋進度", sorted(p.returncode for p in P) in ([1, 1], [1, 2]) and not any("Traceback" in x for x in X) and json.load(open(W+"/_work/批次/進度.json", encoding="utf-8")), X)
 print("全部通過" if not bad else "沒過："+"、".join(bad)); shutil.rmtree(W, ignore_errors=True) if not bad else print("檔案留在", W); sys.exit(bool(bad))

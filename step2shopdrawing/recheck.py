@@ -1,14 +1,16 @@
 """圖重出後，和上次審過的比對：只有註記變了，就只審改過的句子；其他任何一處不同，整張重審。
 審完時把審過的檔案留在「圖號/_審過」，雜湊值記在審查紀錄裡，留底被改過就不能用。"""
 import os, re, shutil, tomllib, hashlib, subprocess, sys
-H = os.path.dirname(os.path.abspath(__file__)); sha = lambda p: hashlib.sha256(open(p, 'rb').read()).hexdigest(); read = lambda p: open(p, encoding='utf-8-sig').read()
+H = os.path.dirname(os.path.abspath(__file__)); H in sys.path or sys.path.insert(0, H); import cfg as config
+sha = lambda p: hashlib.sha256(open(p, 'rb').read()).hexdigest(); read = lambda p: open(p, encoding='utf-8-sig').read()
 def paths(out, no, cfg): d = f'{out}/{no}/{no}'; return {'圖': d+'.pdf', '來源': d+'_來源.md', '待確認': d+'_待確認.md', 'DXF': d+'.dxf', '設定檔': cfg}
 def kept(out, no): d = f'{out}/{no}/_審過/'; return {'圖': d+'圖.pdf', '來源': d+'來源.md', '待確認': d+'待確認.md', 'DXF': d+'外形.dxf', '設定檔': d+'設定檔.toml'}
+def lines(p): return config.lines(config.load(p))
 def keep(out, no, cfg):
     """留底，回傳每個檔的雜湊值；少檔案就不留（下次整張重審）"""
     A, B = paths(out, no, cfg), kept(out, no)
     if not all(p and os.path.exists(p) for p in A.values()): return None
-    os.makedirs(os.path.dirname(B['圖']), exist_ok=True); [shutil.copyfile(A[k], B[k]) for k in A]; return {k: sha(p) for k, p in B.items()}
+    os.makedirs(os.path.dirname(B['圖']), exist_ok=True); [shutil.copyfile(A[k], B[k]) for k in A]; return {**{k: sha(p) for k, p in B.items()}, '依據': hashlib.sha256(lines(cfg).encode()).hexdigest()}
 def split(md):
     """來源檔拆成 (註記以外的內容, [(圖上的句子, 出處)])"""
     m = re.search(r'\n## 註記\n(.*?)(?=\n## |\Z)', md, re.S); N = [q.groups() for q in re.finditer(r'^- \d+ .*?：圖上寫「(.*?)」，(.*)$', m[1], re.M)] if m else []
@@ -42,6 +44,7 @@ def compare(out, no, cfg, marks):
     if not marks or any(not os.path.exists(A[k]) or sha(A[k]) != marks.get(k) for k in A): return '沒有上次審過的留底，或留底被改過', [], []
     if any(not p or not os.path.exists(p) for p in B.values()): return '缺檔案', [], []
     if cfg_rest(A['設定檔']) != cfg_rest(B['設定檔']): return '設定檔除了註記還有別的地方變了', [], []
+    if marks.get('依據') != hashlib.sha256(lines(cfg).encode()).hexdigest(): return '出處引用的那幾行改過了', [], []
     (a, Na), (b, Nb) = split(read(A['來源'])), split(read(B['來源']))
     if a != b: return '來源檔除了註記還有別的地方變了（STEP、規格、尺寸或標題欄）', [], []
     if read(A['待確認']) != read(B['待確認']): return '待確認檔變了', [], []

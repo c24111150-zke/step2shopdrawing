@@ -17,8 +17,8 @@ class Part:
     """一張圖的檔案位置和這次的狀態"""
     def __init__(s, toml, C, W): s.toml, s.no, s.name = toml.replace("\\", "/"), C["圖號"], C["圖名"]; s.dir = os.path.dirname(s.toml); s.out = s.dir+"/out"; s.draw = s.toml[:-5]+"_draw.py"; s.step, s.C = C["_step"], C; s.log = f"{W}/{s.no}_錯誤.txt"; s.info = f"{W}/{s.no}_零件.txt"; s.say = ""; s.todo = ""; s.why = []
     def inputs(s):
-        """會影響圖的檔案。需求檔不算：出處對不對，每次都在規格檢查重查"""
-        return [f for f in (s.toml, s.C["_root"]+"/"+Y.cfg.PROJECT, s.step, s.draw, s.dir+"/"+str((s.C.get("型材") or {}).get("斷面") or "?")) if os.path.isfile(f)]
+        """會影響圖的檔案。需求和出處的原文另外算，見 make 的 key"""
+        return [f for f in (s.toml, s.step, s.draw, s.C["_root"]+"/"+Y.cfg.PROJECT, s.dir+"/"+str((s.C.get("型材") or {}).get("斷面") or "?")) if os.path.isfile(f)]
     def set(s, todo, say, *why): s.todo, s.say, s.why = todo, say, list(why); return False
 def blank(p):
     """還沒有畫圖腳本，或還是 new 建的空白樣子"""
@@ -27,7 +27,7 @@ def call(p, *a):
     r = subprocess.run([sys.executable, *a], cwd=p.dir, capture_output=True, timeout=900, env=dict(os.environ, PYTHONIOENCODING="utf-8", PYTHONPATH=os.pathsep.join([os.path.dirname(Y.PKG), os.environ.get("PYTHONPATH", "")]))); return r.returncode, (r.stdout+r.stderr).decode("utf-8", "replace").replace("\r\n", "\n")
 def make(p, s):
     """出圖和自測，只做輸入變過的。過了回傳 True"""
-    I = p.inputs(); key = sha(*I); pdf = f"{p.out}/{p.no}/{p.no}.pdf"; stale = lambda: [x for x in review.blockers(p.out, p.no, review.results(p.out).get(p.no)) if not x.startswith(("審查：", "還沒定案："))]
+    I = p.inputs(); key = sha(*I, json.dumps(Y.cfg.basis(p.C), sort_keys=True)); pdf = f"{p.out}/{p.no}/{p.no}.pdf"; stale = lambda: [x for x in review.blockers(p.out, p.no, review.results(p.out).get(p.no)) if not x.startswith(("審查：", "還沒定案："))]
     if "圖" not in s and not stale() and max(map(os.path.getmtime, I)) <= os.path.getmtime(pdf): s.update(圖=key, 次=0, 過=True, 畫好=key)      # 以前就畫好、之後沒動過：直接接手，不重畫
     if s.get("圖") != key: s.update(圖=key, 次=0, 過=True)
     if s.get("工具", TOOL) != TOOL and review.state(p.out, p.no): s.update(次=0, 過=True, 畫好="")      # 工具換版：還沒審過的重畫，審過的不動

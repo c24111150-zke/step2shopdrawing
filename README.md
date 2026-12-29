@@ -105,7 +105,7 @@ python -m step2shopdrawing review --save 答案.json
 python -m step2shopdrawing review --status             # 看誰還不能送、原因是什麼
 python -m step2shopdrawing release MNT-04              # 全部過關才複製到 送加工\
 ```
-`release` 把 PDF、DXF、STEP 複製到 `送加工\<圖號>_<版次>\`，`--to` 可換資料夾。圖、設定檔或 STEP 改過就要重出、重審。只改註記時，重出後再執行 `review`，程式比對過其他地方都沒變，就只審改過的句子；內容完全沒變就不用重審。出圖時用了 `--out`，這些指令也要帶。
+`release` 把 PDF、DXF、STEP 複製到 `送加工\<圖號>_<版次>\`，`--to` 可換資料夾。圖、設定檔、STEP、專案設定檔、需求或出處引用的原文改過，就要重出；內容沒變會自動接回原來的審查。只改註記時，重出後再執行 `review`，程式比對過其他地方都沒變，就只審改過的句子；內容完全沒變就不用重審。出圖時用了 `--out`，這些指令也要帶。
 
 ## 設定檔
 專案設定檔 `step2shopdrawing.toml`（放在零件資料夾或上層）：

@@ -55,5 +55,16 @@ must_full("標題欄的人換了", "來源檔", lambda: edit(P, '"繪圖人"', '
 back(); note("銳邊和孔的兩面都要去毛邊。"); draw(); d = rd(D+".dxf"); i = d.index("ENTITIES"); j = re.compile(r"\n 10\n([\d.]+)\n").search(d, i); wr(D+".dxf", d[:j.start(1)]+str(float(j[1])+.5)+d[j.end(1):]); ok("1:1 DXF 的線移了 0.5 mm：不能只審註記", part(show("--anyway")[1]) == "一")
 sys.path.insert(0, H+"/../step2shopdrawing"); import recheck; back(); O2 = [(draw(), recheck.dxf(D+".dxf"))[1] for _ in range(4)]; ok("同樣內容重出四次，DXF 都算相同", all(x == O2[0] and len(x) == 2 and len(x[1]) > 50 for x in O2))
 must_full("留底被改過", "沒有上次審過的留底", lambda: open(W+"/out/TRY-05/_審過/來源.md", "a").write("x"))
+# 圖沒動、依據的檔案動過：放行前要抓到
+def basis(name, f, do):
+    back(); wr(P, prj); do(); st = cli("review", "--status")[1]; ok(f"{name}：不重出就不放行", not free() and f"檢查後 {f} 改過" in st, st)
+prj = rd(P); R_ = W+"/需求.md"
+basis("廠商能力改差", "step2shopdrawing.toml", lambda: edit(P, '"正負" = 0.05', '"正負" = 0.5')); rc, t = draw(); ok("廠商能力改差：重出也過不了", "：失敗" in t and "廠商做得到" in t, t)
+basis("需求刪掉引用的那句", "需求.md", lambda: edit(R_, "銳邊去毛邊", "")); rc, t = draw(); ok("需求刪掉引用的那句：重出也過不了", "：失敗" in t and "出處的原文找不到" in t, t)
+basis("需求多寫一件別的零件", "需求.md", lambda: wr(R_, rd(R_)+"另一件零件，3 件。\n")); draw(); t = show()[1]; ok("需求多寫別的零件：重出後自動接回審查", "完全相同" in t and free(), t)
+def spoil(): L = rd(R_).split("\n"); i = next(i for i, x in enumerate(L) if "2 件" in x); L[i] += "（作廢，改 4 件）"; wr(R_, "\n".join(L))
+basis("引用的那行後面加了作廢", "需求.md", spoil); draw(); t = show()[1]; ok("引用的那行改過：重出後整張重審", part(t) == "一" and "出處引用的那幾行" in t and not free(), t)
+basis("專案設定檔不見了", "step2shopdrawing.toml", lambda: os.remove(P)); wr(P, prj)
+back(); r = json.load(open(W+"/out/結果.json", encoding="utf-8")); [q.pop("basis", None) for q in r]; wr(W+"/out/結果.json", json.dumps(r, ensure_ascii=False)); st = cli("review", "--status")[1]; ok("舊版出的圖沒有記依據：要重出", not free() and "要重出" in st, st)
 shutil.rmtree(W, ignore_errors=True) if not bad else print("檔案留在", W)      # 每次跑用自己的資料夾，同時跑兩份不會互相蓋
 print("\n全部通過" if not bad else f"\n{len(bad)} 項沒過："+"、".join(bad)); sys.exit(1 if bad else 0)

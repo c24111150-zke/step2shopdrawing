@@ -1,5 +1,5 @@
 """讀零件設定檔和專案設定檔（TOML）。寫上圖的值都要有出處；沒填的留白，列入待確認，不會自己編。"""
-import tomllib, os, re, datetime
+import tomllib, os, re, datetime, hashlib
 PROJECT = 'step2shopdrawing.toml'
 def project(d):
     """從 d 往上找專案設定檔；回傳 (專案資料夾, 內容)"""
@@ -16,6 +16,20 @@ def cite(t, err, root):
         if not os.path.exists(f): err.append(f'出處的檔案不存在：{m[1]}（從 {root} 算起）'); continue
         L = open(f, encoding='utf-8-sig', errors='replace').read().split('\n')
         err += [f'出處的原文找不到：{m[1]}「{q}」' for q in re.findall(r'「([^」]+)」', m[2]) if not any(q in x for x in L)]
+CITE = re.compile(r'([\w./\-]+\.(?:md|py|toml|txt))((?:「[^」]+」)+)')
+def sources(c, notes=True):
+    """設定檔和加工能力寫的每一個出處。notes=False：不含註記"""
+    L = [x for k, v in c.items() if not k.startswith('_') and (notes or k != '註記') for x in (v if isinstance(v, list) else [v])]+[q for m in c['_ability'].values() if isinstance(m, dict) for q in m.values()]; return [str(q['出處']) for q in L if isinstance(q, dict) and q.get('出處')]
+def lines(c, notes=False):
+    """出處引用到的那幾行，整行照抄：原文還在、旁邊加了「作廢」也看得出來。notes=False：不含註記"""
+    o = set()
+    for m in (m for t in sources(c, notes) for m in CITE.finditer(t)):
+        f = f'{c["_root"]}/{m[1]}'; o |= {f'{m[1]}：{x.strip()}' for x in (open(f, encoding='utf-8-sig', errors='replace').read().split('\n') if os.path.isfile(f) else []) if any(q in x for q in re.findall(r'「([^」]+)」', m[2]))}
+    return '\n'.join(sorted(o))
+def basis(c):
+    """圖的依據和雜湊值：出圖時記下，放行前再比一次。專案設定檔、零件旁邊的需求檔、斷面檔比整份；出處引用的檔可能好幾件共用，只比引用到的那幾行"""
+    d, x = c['_path'].rsplit('/', 1)[0], (c.get('型材') or {}).get('斷面'); P = {PROJECT: f'{c["_root"]}/{PROJECT}', '需求.md': d+'/需求.md', '需求.txt': d+'/需求.txt', **({x: f'{d}/{x}'} if x else {})}
+    return {**{k: hashlib.sha256(open(p, 'rb').read()).hexdigest() for k, p in P.items() if os.path.isfile(p)}, '出處引用的原文': hashlib.sha256(lines(c, True).encode()).hexdigest()}
 METAL = re.compile('鋁|鋼|鐵|銅'); VALUES = ('件數', '材料', '一般公差'); TITLE = {'圖名': 'title', '件數': 'supplementary_title_1', '材料': 'part_material', '一般公差': 'general_tolerances', '日期': 'date_of_issue', '繪圖': 'creator', '單位': 'legal_owner_2'}
 TEACH = (('教廠商怎麼做', '裝夾|退火|降溫|先(?:切|鑽|銑|折|裁)|再(?:切|鑽|銑|折|裁|量)|(?:切割|鑽孔|折彎|加工)後再|刀具|對位|另外加工|雷射切|雷切|水刀|銑床|鋸切|鉸孔|刮刀|銼刀|砂紙|卡尺|三次元|投影機|塞規|用[^，。；]{1,8}量|板金廠|廠商決定'),
     ('廠商本來就知道', '照圖|依圖|按圖|照原廠公差|都貫穿|不累積|折彎後的尺寸|注意|小心|避免'), ('口氣', '請|務必|必須|不得|禁止|建議|盡量'))
