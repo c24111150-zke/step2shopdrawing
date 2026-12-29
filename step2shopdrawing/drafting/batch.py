@@ -7,6 +7,7 @@ from concurrent.futures import ThreadPoolExecutor
 import hybrid as Y, spec, notes, recheck, review
 JOBS = 4      # 同時畫幾張
 M = "python -m step2shopdrawing"
+AGENT = "派代理用 shop-drafter（從外掛裝的叫 step2shopdrawing:shop-drafter），開場載入的少，比較省。清單裡沒有它，或它不能執行指令，就用 general-purpose，提示詞相同。"      # 定義在倉庫的 agents/
 sha = lambda *P: hashlib.sha256("\n".join(f"{os.path.basename(p)} {recheck.sha(p)}" if os.path.exists(p) else p for p in P).encode()).hexdigest()[:16]
 TOOL = sha(*sorted(glob.glob(Y.PKG+"/*.py")+glob.glob(Y.HERE+"/*.py")))      # 工具換版就重跑自測；圖只重畫還沒審過的
 def quiet(f, *a):
@@ -85,7 +86,7 @@ def steps(P, msg, ask, me):
     G = defaultdict(list); [G[p.todo].append(p) for p in P]; o = []
     if ask: o.append("問使用者，一次問完，填進設定檔：\n"+"\n".join("    "+x for x in ask))
     if msg: o.append(msg)
-    if L := G["畫"]: o.append("每張圖派一位新代理畫，同時最多 4 位。提示詞（換掉【】）：\n    用 ai-drafting skill 畫【圖號】，設定檔【路徑】。規格和註記已經定稿，零件資料在【零件資料】，從第 3 步做到第 5 步。只能改 _draw.py，不改設定檔。跑到檢查全過，也看過 PNG，最多五輪，不行就停。回報一行：過了沒、剩什麼問題。\n"+"\n".join(f"    {p.no}　{p.toml}　{p.info}"+(f"　上次的錯誤：{p.log}" if os.path.exists(p.log) else "") for p in L))
+    if L := G["畫"]: o.append("每張圖派一位新代理畫，同時最多 4 位。提示詞（換掉【】，【說明】是 ai-drafting 的 SKILL.md 完整路徑）：\n    先讀【說明】，照它畫【圖號】，設定檔【路徑】。規格和註記已經定稿，零件資料在【零件資料】，從第 3 步做到第 5 步。只能改 _draw.py，不改設定檔。跑到檢查全過，也看過 PNG，最多五輪，不行就停。回報一行：過了沒、剩什麼問題。\n"+"\n".join(f"    {p.no}　{p.toml}　{p.info}"+(f"　上次的錯誤：{p.log}" if os.path.exists(p.log) else "") for p in L))
     if L := G["程式"]: o.append("程式出錯，不是圖的問題，告訴使用者：\n"+"\n".join(f"    {p.no}　{p.log}" for p in L))
     if L := G["自測"]: o.append("自測有錯沒抓到，這是檢查程式的問題，告訴使用者：\n"+"\n".join(f"    {p.no}　{p.log}" for p in L))
     if L := G["審"]: o.append("每張圖派一位沒參與製作的新代理審查。提示詞（換掉【】）：\n    執行 "+f"{M} review 【圖號】 --out \"【輸出】\"，照印出的審查單做完，答案用它指定的 --save 指令存檔。再執行一次同樣的指令，有第二部分就照做。只讀，不改成品。回報只寫沒過的題目和原因。\n"+"\n".join(f"    {p.no}　{p.out}" for p in L))
@@ -95,7 +96,7 @@ def steps(P, msg, ask, me):
     if L := G["停"]: o.append("已經審了兩輪還沒過，停下來，把剩下的問題告訴使用者：\n"+"\n".join(f"    {p.no} {x}" for p in L for x in p.why))
     if L := [p for p in P if p.todo == "完成"]:
         if len(L) == len(P): D = defaultdict(list); [D[p.out].append(p.no) for p in L]; print("\n全部可以送加工。使用者要放行時執行：\n"+"\n".join(f"    {M} release {' '.join(n)} --out \"{d}\"" for d, n in D.items()))
-    if o: print("\n接下來（可以同時做）："); [print(f"{i}. {x}") for i, x in enumerate(o, 1)]; print(f"\n做完後再執行同樣的指令：{M}.drafting batch {me}")
+    if o: print("\n接下來（可以同時做）："); any("提示詞" in x for x in o) and print(AGENT); [print(f"{i}. {x}") for i, x in enumerate(o, 1)]; print(f"\n做完後再執行同樣的指令：{M}.drafting batch {me}")
 def main(L):
     T = spec.files(L); lost = [q for q in T if not os.path.exists(q)]
     if lost or not T: print("找不到設定檔："+"、".join(lost or L)); return 2

@@ -219,6 +219,11 @@ step = "MNT-04.step"          # 相對這個設定檔；不寫就找 <圖號>.st
 /plugin marketplace add c24111150-zke/step2shopdrawing
 /plugin install step2shopdrawing@step2shopdrawing
 ```
+外掛另外帶一個代理 `step2shopdrawing:shop-drafter`，給試讀、核對、畫圖、審查用。它只帶讀檔、寫檔、改檔和 Bash，開場載入的內容少，比較省 token。
+
+不裝外掛、手動複製的人，把 [agents/shop-drafter.md](agents/shop-drafter.md) 複製到 `~/.claude/agents/`（自己所有專案都能用）或專案的 `.claude/agents/`，再開新的對話。這樣裝的名稱是 `shop-drafter`。
+
+沒裝這個代理，或沒裝 Git for Windows（沒有 Bash）時，用 `general-purpose` 照樣能做，只是比較貴。批次指令會印出要用哪一個。
 ## 授權
 本程式是 MIT。相依的 PyMuPDF 是 AGPL／商用雙授權。FreeCAD 是 LGPL，需另外安裝。
 ## English summary
