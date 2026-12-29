@@ -72,13 +72,15 @@ def read(P, st, root):
     S, _ = notes.split(list(N.values()), notes.load(root)); clean = [p for p in P if all(s == "沿用" for _, s, _ in S[p.no])]; wait = [p for p in P if p not in clean]; msg = ""; keep = []
     if clean: keep = [x for x in quiet(notes.main, [p.toml for p in clean])[1].splitlines() if "拿掉或改掉" in x]
     if wait:
-        G = [p for p in wait if p.toml in st.get("試讀批", [])] or wait; st["試讀批"] = [p.toml for p in G]; rc, t = quiet(notes.main, st["試讀批"])
+        new = lambda L: sorted(f"{p.no}：{q[2]}：{q[3]}" for p in L for q, (_, s, _) in zip(N[p.no].get("N", []), S[p.no]) if s in ("要讀", "同句")); G = [p for p in wait if p.toml in st.get("試讀批", [])]
+        if not any(s == "沒過" for p in G for _, s, _ in S[p.no]) and new(G) != st.get("試讀句"): G = wait      # 這批要讀的句子變了，試讀單本來就要重出：晚到的件一起讀，不另外多派一輪
+        st["試讀批"], st["試讀句"] = [p.toml for p in G], new(G); rc, t = quiet(notes.main, st["試讀批"])
         k = "核對" if "# 核對試讀" in t else "改寫" if "先改寫再讀" in t else "讀"; L = [x for x in t.splitlines() if "拿掉或改掉" in x or "要重讀" in x or "本來就會做" in x]; keep += L
         for p in wait: p.set("試讀", {"讀": "註記等試讀", "核對": "註記等核對", "改寫": "註記要改寫"}[k] if p in G else "註記等這一批讀完")
         if k == "核對": msg = f"派一位沒參與製作的新代理核對試讀。提示詞：\n    執行 {M}.drafting notes {' '.join(chr(34)+q+chr(34) for q in st['試讀批'])}，照印出的核對單做完，答案用它指定的 --save 指令存檔。不改其他檔案。回報只寫沒過的句子和原因。"
         elif k == "改寫": F = {e["句子"]: e["核對"]["理由"] for e in notes.load(root)["沒過"]}; msg = "改寫沒過的註記（一次改完，不加說明、不教做法；句子沒錯、是出處沒寫清楚的，補出處就好）：\n"+"\n".join(f"    {x[2:]}"+next((f"　原因：{w}" for q, w in F.items() if x.endswith(q)), "") for x in t.split("先改寫再讀：")[1].splitlines() if x.startswith("- "))+("\n    已經讀了兩輪，停下來，把剩下的問題告訴使用者" if "讀了兩輪" in t else "")
         else: msg = "派兩位沒看過專案的新代理試讀註記，互不看對方的答案。提示詞（乙的檔名改成 讀_乙.json）：\n    "+next((x for x in t.splitlines() if x.startswith("讀 ")), t.strip())+"".join(f"\n    {x}" for x in t.splitlines() if x.startswith("師傅") and "還沒有" not in x or "一字不差" in x)
-    else: st.pop("試讀批", None)
+    else: st.pop("試讀批", None); st.pop("試讀句", None)
     return clean, msg, keep
 def names(P): return "、".join(p.no for p in P)
 def steps(P, msg, ask, me):

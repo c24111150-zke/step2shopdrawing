@@ -10,11 +10,12 @@ UNIT = "個處道組面件支片條邊列排孔次顆種端"      # 後面接這
 def pattern(t):
     """圖上的句子換成句型：±0.3、R3、Ø4.5 換成 #；「4 個」「第 2 條」「1:1」照原字"""
     t = re.sub(r"\s", "", t).rstrip("。").replace(",", "，").replace(";", "；"); return re.sub(rf"1:1|第\d+條|(?<![ØR±×M.\d])\d+(?=[{UNIT}])|(\d+(?:\.\d+)?)", lambda m: "#" if m[1] else m[0], t)
+SHAPE = "缺口|(?<!折彎)角|緣|邊|對稱|中線|端|外形"; plain = lambda t: re.sub("去毛邊|毛邊|銳邊", "", t)
 def case(M, C, t, N):
     """這句話用在什麼情況。只列句子提到的東西；N 是同一張圖全部的句子"""
-    P = M["panels"]; F = [f for p in P for f in p["feat"]]; o = [dict(plate="平板", bent="折板", profile="型材")[M["kind"]], "金屬" if spec.F.check.cfg.METAL.search(str(C["_val"]("材料") or "")) else "非金屬"]; u = re.sub("去毛邊|毛邊|銳邊", "", t); has = lambda w: re.search(w, u)
+    P = M["panels"]; F = [f for p in P for f in p["feat"]]; o = [dict(plate="平板", bent="折板", profile="型材")[M["kind"]], "金屬" if spec.F.check.cfg.METAL.search(str(C["_val"]("材料") or "")) else "非金屬"]; u = plain(t); has = lambda w: re.search(w, u)
     if has("孔"): n = sum(f["t"] in ("hole", "dhole") for f in F); o.append("圓孔 "+("沒有" if not n else "1 個" if n == 1 else "多個"))
-    if has("缺口|角|緣|邊|對稱|中線|端|外形"): o.append("外形 "+"、".join("矩形" if len(p["loops"][0]) == 4 else f"{len(p['loops'][0])} 段" for p in P))
+    if has(SHAPE): o.append("外形 "+"、".join("矩形" if len(p["loops"][0]) == 4 else f"{len(p['loops'][0])} 段" for p in P))
     if has("折|板|面|側|內|外|上|下|左|右"): o.append(f"{len(P)} 片板、折彎 {len(M['bends'])} 道")
     if has("開口|方孔|槽|長圓|內角|平邊|D 形|D形"): K = Counter(k[0] for k in {(f["t"], *map(str, f["key"])) for f in F if f["t"] != "hole"}); o.append("開口 "+("、".join(f"{dict(rect='方孔', slot='長圓孔', dhole='D 形孔', contour='異形')[k]} {n} 種" for k, n in sorted(K.items())) or "沒有"))
     if has("±|公差"): o.append("另有特別公差" if C.get("特別公差") else "沒有特別公差")
@@ -29,13 +30,16 @@ def tight(C):
 def load(root):
     """紀錄檔。沒有兩位的讀法和核對結果的不算，手動加一句也不會變成讀過"""
     p = f"{root}/{LIB}"; L = json.load(open(p, encoding="utf-8-sig")) if os.path.exists(p) else {}; [L.setdefault(k, v) for k, v in (("讀過", []), ("沒過", []), ("輪", {}), ("定稿", {}))]
-    L["讀過"] = [e for e in L["讀過"] if all(len(str(e.get("讀", {}).get(w, {}).get("意思", ""))) >= 6 and e.get("核對", {}).get(w) == "對" for w in WHO)]; return L
+    L["讀過"] = [e for e in L["讀過"] if all(len(str(e.get("讀", {}).get(w, {}).get("意思", ""))) >= 6 and e.get("核對", {}).get(w) == "對" for w in WHO)]
+    for e in L["讀過"]+L["沒過"]:      # 舊版連「折彎角」也算外形的角，照現在的算法換掉，讀過的才不用重讀
+        if not re.search(SHAPE, plain(e["句子"])): e["情況"] = re.sub(r"；外形 [^；]*", "", e["情況"])
+    return L
 def store(root, L): json.dump(L, open(f"{root}/{LIB}", "w", encoding="utf-8", newline="\n"), ensure_ascii=False, indent=1)
 def look(toml):
     """一件零件：圖號、圖名、材料、註記 [(句子, 出處, 句型, 情況)]"""
     try: C, r = Y.prepare(toml, {})
     except Y.Bad as e: return dict(no=os.path.basename(toml), err=[str(e)])
-    N = Y.notes(C); T = [q["文"] for q in N]; return dict(no=C["圖號"], name=C["圖名"], mat=C["_val"]("材料") or "", toml=toml, tight=tight(C), root=C["_root"], err=C["_err"], N=[(q["文"], str(q.get("出處", "")), pattern(q["文"]), case(r["model"], C, q["文"], T)) for q in N])
+    N = Y.notes(C); T = [q["文"] for q in N]; return dict(no=C["圖號"], name=C["圖名"], mat=C["_val"]("材料") or "", surf=C["_val"]("表面處理") or "", toml=toml, tight=tight(C), root=C["_root"], err=C["_err"], N=[(q["文"], str(q.get("出處", "")), pattern(q["文"]), case(r["model"], C, q["文"], T)) for q in N])
 def source(p, t, w):
     """出處和它引用的原文。補清楚了就不同"""
     return hashlib.sha256((w+recheck.quoted([(t, w)], p["root"])).encode()).hexdigest()[:16]
@@ -56,7 +60,7 @@ def sheet(R, S):
     if lost := [p["no"] for p, g in zip(P, G) if not g]: raise Y.Bad(f"{'、'.join(lost)} 讀不出零件資料")
     A = []; B = []
     for p, g in zip(P, G):
-        want = {i for i, s, _ in S[p["no"]] if s == "要讀"}; B.append(f"## {p['no']}\n材料：{p['mat'] or '還沒定'}\n{g}\n"+(f"圖上另外標了公差的尺寸：{p['tight']}\n" if p["tight"] else "")+"\n圖上的註記：\n"+"\n".join(f"{'★'+p['no']+'-'+str(i)+'　' if i in want else ''}{i}. {t}" for i, (t, *_) in enumerate(p["N"], 1))); A += [f"{p['no']}-{i}" for i in sorted(want)]
+        want = {i for i, s, _ in S[p["no"]] if s == "要讀"}; B.append(f"## {p['no']}\n材料：{p['mat'] or '還沒定'}\n"+(f"表面處理：{p['surf']}\n" if p["surf"] else "")+f"{g}\n"+(f"圖上另外標了公差的尺寸：{p['tight']}\n" if p["tight"] else "")+"\n圖上的註記：\n"+"\n".join(f"{'★'+p['no']+'-'+str(i)+'　' if i in want else ''}{i}. {t}" for i, (t, *_) in enumerate(p["N"], 1))); A += [f"{p['no']}-{i}" for i in sorted(want)]
     return A, open(f"{Y.HERE}/試讀單.md", encoding="utf-8").read().strip()+"\n\n"+"\n\n".join(B)+"\n"
 def answer(f, h, A, keys):
     """讀一份答案；不是這份試讀單的、有題目沒寫的都不算。回傳 (答案, 哪裡不對)"""

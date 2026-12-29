@@ -16,7 +16,7 @@ def main(toml):
             if g["k"] == "arc": A[round(g["r"], 3)].append((round(g["c"][0], 3), round(g["c"][1], 3)))
         for q, c in sorted(A.items()): print(f"  圓角 R{n(q)}：{len(c)} 個，圓心 {c[:12]}{'…' if len(c) > 12 else ''}")
         for k, F in G.items():
-            t = F[0].get("name") or f"異形開口 {n(k[1])}×{n(k[2])}"; print(f"  {len(F)} 個 {t}"+(f"，平邊距中心 {n(F[0]['flat'])}（朝{F[0]['side']}）" if F[0]["t"] == "dhole" else "")+(f"，圖上會寫「{F[0]['text']} {F[0]['tol']}」" if F[0].get("noted") else ""))
+            t = F[0].get("name") or f"異形開口 {n(k[1])}×{n(k[2])}"; print(f"  {len(F)} 個 {t}"+(f"，平邊距中心 {n(F[0]['flat'])}（朝{F[0]['side']}）" if F[0]["t"] == "dhole" else "")+(f"，圖上會寫「{F[0]['text']} {F[0]['tol']}」"+(f"，第二行寫「{F[0]['use']}」" if F[0].get("use") else "") if F[0].get("noted") else ""))
             for z, a in ((0, ax[i]), (1, ax[j])):
                 X = sorted({round((f["u"], f["v"])[z], 3) for f in F}); D = sorted({round(q-w, 3) for w, q in zip(X, X[1:])}); print(f"    {a}：{'、'.join(map(n, X[:14]))}{f'…{n(X[-1])}' if len(X) > 14 else ''}（{len(X)} 種，間距 {'、'.join(map(n, D[:6])) or '無'}）")
             if F[0]["t"] in ("rect", "contour", "slot"): [print(f"    範圍 {ax[i]} {n(f['box'][0])}～{n(f['box'][2])}，{ax[j]} {n(f['box'][1])}～{n(f['box'][3])}") for f in F[:12]]

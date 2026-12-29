@@ -70,7 +70,7 @@ def rebuild(R):
                 if d is not None: return d
                 if box and k < 2:
                     m = (cx, cy)[k]; q = direct(k, m)
-                    if q is not None: return q+(box[1+k]/2 if c > m else -box[1+k]/2)
+                    if q is not None: o = box[1+k]/2-(box[3] if box[0] == 'rect' and abs(c-m) < (w, h)[k]/2-.01 else 0); return q+(o if c > m else -o)      # 圓角和直邊的交點比開口的邊少一個 R
                 for z in A:      # 圓弧：圓心±半徑、和直線的交點
                     if not any(abs(z['r']-r) < .003 for r in rads): continue
                     for m, s in ((z['c'][k]-z['r'], 1), (z['c'][k]+z['r'], -1)):       # 最深處有標 → 圓心
@@ -227,7 +227,7 @@ def auto(R, C):
 def dxf(R, fn):
     """1:1 外形。平板可直接切割；折板是成品視圖，不是展開圖"""
     d = ezdxf.new('R2010', setup=True); d.units = units.MM; m = d.modelspace(); LY = '成品外形' if R['kind'] == 'bent' else 'CUT'; d.layers.add(LY, color=7); d.layers.add('TEXT', color=3); y0 = 0; n = Counter(); note = []
-    sp = [r for r in R['rec'] if r['t'] == 'lin' and r.get('tol')]
+    sp = [r for r in R['rec'] if r['t'] == 'lin' and r.get('tol') and abs(r['tol'][2]+r['tol'][3]) > 1e-9]      # 上下對稱的公差（像孔距 ±0.3），中間值就是標稱，不用動也不用寫
     for nf, f in enumerate(R['faces']):
         if nf: y0 -= f['h']+40      # 往下排，先讓出這一面自己的高度，才不會疊到上一面
         def mv(p, outer):

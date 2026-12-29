@@ -86,4 +86,14 @@ X = [(wr(own, f"補充 {i}\n"), batch("TRY-02"))[1] for i in range(3)]; ok("零�
 wr(REQ, "\n".join(x+"（作廢）" if "TRY-02" in x and "件" in x and not x.startswith("#") else x for x in rd(REQ).split("\n"))); rc, t = batch("TRY-02"); ok("引用的那行加了作廢：不能直接放行", rc == 1 and "可以送加工" not in line(t, "TRY-02") and "出處引用的那幾行" in t, t)
 rc, t = batch("TRY-02", "沒有.toml"); ok("檔案不存在：回傳 2", rc == 2 and "找不到設定檔" in t, t)
 P = [subprocess.Popen([sys.executable, "-m", "step2shopdrawing.drafting", "batch", *NO], cwd=W, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=E) for _ in "ab"]; X = [p.communicate()[0].decode("utf-8", "replace") for p in P]; ok("同時跑兩個：不會互相蓋進度", sorted(p.returncode for p in P) in ([1, 1], [1, 2]) and not any("Traceback" in x for x in X) and json.load(open(W+"/_work/批次/進度.json", encoding="utf-8")), X)
+# 多件一起：甲件在試讀時，乙件規格才補齊。正在讀的試讀單不能變；要重讀時乙件就一起讀，不另外多派一輪
+Q = W+"/晚到"; os.makedirs(Q); shutil.copy(W+"/step2shopdrawing.toml", Q); A2 = {n: f"{Q}/{n}/{n}.toml" for n in ("TRY-02", "TRY-06")}; REQ2 = Q+"/需求.md"
+for n in A2: shutil.copytree(f"{W}/{n}", f"{Q}/{n}", ignore=shutil.ignore_patterns("_work", "out", "*_draw.py"))
+wr(REQ2, rd(REQ)); full = rd(A2["TRY-02"]); wr(A2["TRY-02"], re.sub(r'\n\["孔位公差"\]\n(?:(?!\[).*\n?)*', "\n", full)); assert rd(A2["TRY-02"]) != full
+S = Q+"/_work/試讀"; late = lambda: batch(*A2.values()); mine = lambda: set(forms(rd(S+"/試讀單.md"))[-1]["回答"]); rc, t = late(); one = mine(); ok("問規格時說回答要先寫進需求檔，只說一次", t.count("回答照原話寫進需求檔") == 1, t); ok("缺規格的先不讀，齊的先讀", "規格缺" in line(t, "TRY-02") and line(t, "TRY-06") == "註記等試讀" and one and all(q.startswith("TRY-06") for q in one), t)
+wr(A2["TRY-02"], full); rc, t = late(); ok("讀到一半才補齊的：不動正在讀的試讀單", line(t, "TRY-02") == "註記等這一批讀完" and mine() == one, t)
+read("甲"); read("乙"); late(); q = forms(cli("step2shopdrawing.drafting", "notes", A2["TRY-06"])[1])[-1]; q["回答"] = {k: {"甲": "不對", "乙": "對", "提問": "沒有", "理由": "左右量錯邊了"} for k in q["回答"]}; wr(W+"/核對.json", json.dumps(q, ensure_ascii=False)); cli("step2shopdrawing.drafting", "notes", A2["TRY-06"], "--save", "核對.json"); s = rd(A2["TRY-06"]); t = late()[1]; assert "改寫沒過的註記" in t, t
+N2 = [n["文"] for n in __import__("tomllib").loads(s)["註記"]]+[__import__("tomllib").loads(s)["孔位公差"]["值"]]; s2 = s
+for w in N2: s2 = s2.replace(f'= "{w}"', f'= "{w}，左右上下都算"')
+wr(A2["TRY-06"], s2); rc, t = late(); ok("改寫後要重讀：晚到的那件一起讀，只派一輪", line(t, "TRY-02") == line(t, "TRY-06") == "註記等試讀" and {q[:6] for q in mine()} == {"TRY-02", "TRY-06"} and t.count("派兩位") == 1, t)
 print("全部通過" if not bad else "沒過："+"、".join(bad)); shutil.rmtree(W, ignore_errors=True) if not bad else print("檔案留在", W); sys.exit(bool(bad))
