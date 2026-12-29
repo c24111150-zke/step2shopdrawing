@@ -57,7 +57,8 @@ def features(R, C):
     if d('孔位公差'): F.append(dict(name='孔位', kind='孔位', text=d('孔位公差'), dims=[(None, band(d('孔位公差')), True)]))
     if d('折彎角公差'): F.append(dict(name='折彎角', kind='折彎角', text=d('折彎角公差'), dims=[(None, band(d('折彎角公差')), True)]))
     sp = {f['name'] for f in F if f['kind'] == '外形'}
-    if gen: F += [dict(name=n_(x), kind='外形', text='', dims=[(x, general(gen, x), False)]) for x in sorted({round(x, 2) for x in R['bbox'] if abs(x-(R.get('t') or -1)) > .01}) if n_(x) not in sp]
+    # 市售型材的外形不是這家加工的，只查裁切長度
+    if gen: F += [dict(name=n_(x), kind='外形', text='', dims=[(x, general(gen, x), False)]) for x in sorted({round(x, 2) for i, x in enumerate(R['bbox']) if abs(x-(R.get('t') or -1)) > .01 and not (R.get('stock') and i != R.get('axis'))}) if n_(x) not in sp]
     return F
 def match(q, f): a, b = norm(q.get('對象', '')), norm(f['name']); return a == b or (f['kind'] == '孔徑' and re.match(re.escape(a)+r'(?![\d.×])', b) is not None and a != '')
 def ability(C, kind):

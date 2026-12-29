@@ -12,6 +12,9 @@ def freecad():
         for q in ((p, os.path.join(p, 'bin')) if p else ()):
             if all(os.path.exists(os.path.join(q, x)) for x in ('freecad.exe', 'python.exe')): return os.path.abspath(q).replace('\\', '/')+'/'
     return None
+def clean():
+    """給 FreeCAD 的環境變數：它有自己的 Python，不能吃到外面的套件路徑（版本不同的 numpy 會讓它當掉）"""
+    return {k: v for k, v in os.environ.items() if k.upper() not in ('PYTHONPATH', 'PYTHONHOME')}
 def templates(): return os.path.normpath((freecad() or '')+'../data/Mod/TechDraw/Templates/ISO').replace('\\', '/')+'/'
 def doctor():
     """回傳 [(項目, 好不好, 說明)]"""

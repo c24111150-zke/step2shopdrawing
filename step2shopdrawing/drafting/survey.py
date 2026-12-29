@@ -2,12 +2,13 @@
 import sys, json
 from collections import defaultdict
 import hybrid as Y
+RIGHT = {"+Y": "+X", "-Y": "-X", "+X": "-Y", "-X": "+Y", "-Z": "+X", "+Z": "+X"}      # 側面看時 Z 朝上
 def main(toml):
     C, r = Y.prepare(toml, {}); M = r["model"]; n = Y.num; ax = Y.AXN; b = M["bbox"]
     print(f"{C['圖號']} {C['圖名']}：{dict(plate='平板', bent='折板', profile='型材')[M['kind']]}，X {n(b[0])}、Y {n(b[1])}、Z {n(b[2])}"+(f"，板厚 {n(M['t'])}" if M["t"] else "")+(f"，壁厚 {n(M['wall'])}" if M["wall"] else ""))
     for q in M["log"]: print("  整理："+q)
     for p in M["panels"]:
-        i, j = p["ax"]; print(f"\n板面 {ax[p['axis']]} = {n(p['pos'])}，朝 {'+' if p['sign'] > 0 else '-'}{ax[p['axis']]}，座標寫成 ({ax[i]}, {ax[j]})"); G = defaultdict(list)
+        i, j = p["ax"]; print(f"\n板面 {ax[p['axis']]} = {n(p['pos'])}，朝 {'+' if p['sign'] > 0 else '-'}{ax[p['axis']]}，座標寫成 ({ax[i]}, {ax[j]})"); G = defaultdict(list); d = ("-" if p["sign"] > 0 else "+")+ax[p["axis"]]; print(f"  看圖：正對這一面當前視圖，寫 front=\"{d}\", right=\"{RIGHT[d]}\"")
         for f in p["feat"]: G[tuple(f["key"])].append(f)
         o = p["loops"][0]; print(f"  外形：{len(o)} 段；{ax[i]} 的位置 "+"、".join(n(x) for x in sorted({round(g[e][0], 3) for g in o for e in 'ab'}))+f"；{ax[j]} 的位置 "+"、".join(n(x) for x in sorted({round(g[e][1], 3) for g in o for e in 'ab'})))
         A = defaultdict(list)

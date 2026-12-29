@@ -30,7 +30,7 @@ def record(D):
         o = next((q for q in rec if r["t"] == q["t"] == "size" and q["key"] == r["key"]), None) if r["t"] == "size" else None
         if o: o["n"] += r["n"]; o["cov"] = o["cov"]+r["cov"]; o["text"] += "、"+r["text"]; o["both"] = o["both"] or r["both"]
         elif r["t"] != "angle": rec.append(dict(r))
-    return dict(no=C["圖號"], ok=True, errors=[], kind=M["kind"], t=M["t"], wall=M["wall"], stock=M["stock"], bbox=M["bbox"], faces=F, rec=rec, over=over, table=[], merge=[], log=M["log"], step=C["_step"], sha256=M["sha256"], title=D.T, blank=C["_blank"], prim=[dict(k="text", t=t, tag="") for t in D._sh.log], sheet=dict(name=D.paper, W=D.w, H=D.h), warn=[])
+    return dict(no=C["圖號"], ok=True, errors=[], kind=M["kind"], t=M["t"], wall=M["wall"], stock=M["stock"], axis=M.get("axis"), bbox=M["bbox"], faces=F, rec=rec, over=over, table=[], merge=[], log=M["log"], step=C["_step"], sha256=M["sha256"], title=D.T, blank=C["_blank"], prim=[dict(k="text", t=t, tag="") for t in D._sh.log], sheet=dict(name=D.paper, W=D.w, H=D.h), warn=[])
 def strokes(pdf, w0=.28, w1=.45):
     """PDF 裡的粗線（外形），紙面 mm、左下原點。w0、w1=線寬範圍"""
     import numpy as np; g = pymupdf.open(pdf)[0]; h = g.rect.height; S = []
@@ -46,6 +46,16 @@ def strokes(pdf, w0=.28, w1=.45):
         for j in range(0, len(P), 400): q = P[j:j+400, None]; t = np.clip(((q-A)*V).sum(2)/L, 0, 1)[..., None]; o[j:j+400] = np.sqrt(((A+t*V-q)**2).sum(2)).min(1)
         return o
     return far
+def unfilled(toml, C):
+    """需求寫了公差，設定檔卻沒有：漏填會變成一般公差"""
+    bad = []; base = os.path.dirname(os.path.abspath(toml)); nos = lambda t: re.sub(r"\s", "", t)
+    for q in ("需求.md", "需求.txt"):
+        if os.path.exists(f"{base}/{q}"):
+            C_ = nos(open(toml, encoding="utf-8").read())
+            val = lambda z: (float(z[1:]), -float(z[1:])) if z[0] == "±" else tuple(sorted(map(float, z.split("/")), reverse=True)); have = {tuple(sorted((float(p["上"]), float(p["下"])), reverse=True)) for p in C.get("特別公差", [])}
+            for z in sorted(set(re.findall(r"±\d+(?:\.\d+)?|[+-]\d+(?:\.\d+)?/[+-]?\d+(?:\.\d+)?", nos(open(f"{base}/{q}", encoding="utf-8").read())))):
+                if not re.search(r'"(?:公差|上|孔位公差|平邊公差|值)"="?[^"\n]*'+re.escape(z), C_) and val(z) not in have: bad.append(f"{q} 寫了公差 {z}，設定檔沒有填")
+    return bad
 def outline(D, pdf):
     """每片板的外形和每個開口，至少在一個視圖用粗線畫出真實形狀；引線的箭頭要碰到輪廓"""
     far = strokes(pdf); bad = []
@@ -59,13 +69,7 @@ def outline(D, pdf):
         n = sum(miss); 
         if n: q = P[miss.index(True)]; bad.append(f"{'XYZ'[p['axis']]} = {num(p['pos'])} 這片板有 {n}/{len(P)} 個檢查點沒有在任何視圖畫出來，例如 {'XYZ'[p['ax'][0]]} {num(q[0])}、{'XYZ'[p['ax'][1]]} {num(q[1])}")
     if any(p.get("dashes") not in (None, "", "[] 0", "[ ] 0") and any(i[0] == j[0] == "l" and i[1] == j[2] and i[2] == j[1] for i, j in zip(p["items"], p["items"][1:])) for p in pymupdf.open(pdf)[0].get_drawings()): bad.append("鏈線或虛線來回畫了兩次，會變成實線")
-    base = os.path.dirname(D._toml); nos = lambda t: re.sub(r"\s", "", t)
-    for q in ("需求.md", "需求.txt"):      # 需求寫了公差，設定檔卻沒有：漏填會變成一般公差
-        if os.path.exists(f"{base}/{q}"):
-            C_ = nos(open(D._toml, encoding="utf-8").read())
-            val = lambda z: (float(z[1:]), -float(z[1:])) if z[0] == "±" else tuple(sorted(map(float, z.split("/")), reverse=True)); have = {tuple(sorted((float(p["上"]), float(p["下"])), reverse=True)) for p in D._C.get("特別公差", [])}
-            for z in sorted(set(re.findall(r"±\d+(?:\.\d+)?|[+-]\d+(?:\.\d+)?/[+-]?\d+(?:\.\d+)?", nos(open(f"{base}/{q}", encoding="utf-8").read())))):
-                if not re.search(r'"(?:公差|上|孔位公差|平邊公差|值)"="?[^"\n]*'+re.escape(z), C_) and val(z) not in have: bad.append(f"{q} 寫了公差 {z}，設定檔沒有填")
+    bad += unfilled(D._toml, D._C)
     if any("壓鉚" in str(h.get("用途", "")) for h in D._C.get("孔註", [])) and any("去毛邊" in n["文"] and "壓鉚" not in n["文"] for n in D._C.get("註記", [])): bad.append("壓鉚底孔不能去毛邊，會咬不住。去毛邊的註記要寫明壓鉚底孔除外")
     if D._face:
         for (q, t), d in zip(D._face, far([q for q, _ in D._face])):
@@ -199,13 +203,23 @@ def known(C, a, b, P, L):
     own = {n: v for v, z in re.findall(r"(±[\d.]+)：([^；]*)", (C["_val"]("孔位公差") or "")) for q in re.findall(r"尺寸 ([\d.]+(?: 和 [\d.]+)*)", z) for n in q.split(" 和 ")}      # 註記 1 另外寫了公差的尺寸，不能再照一般公差說
     L = [re.sub(r"圖上 ±[\d.]+（一般公差[^）]*）", f"圖上 {own[m[1]]}（寫在註記的孔位公差那一條）", x) if (m := re.match(r"尺寸 ([\d.]+)：", x)) and m[1] in own else x for x in L or []]
     return a, b, P, [x.replace("沒寫配合，沒查裝不裝得起來", t) if t and re.match(r"Ø|[\d.]+×", x) else x for x in L or []]
+def notched(lp):
+    """外形有沒有往內凹的尖角（缺口的內角）"""
+    A = sum(g["a"][0]*g["b"][1]-g["b"][0]*g["a"][1] for g in lp); v = lambda g: (g["b"][0]-g["a"][0], g["b"][1]-g["a"][1]); turn = lambda p, q: (p[0]*q[1]-p[1]*q[0])/((math.hypot(*p)*math.hypot(*q)) or 1)
+    return any(g["k"] == h["k"] == "line" and turn(v(g), v(h))*(1 if A > 0 else -1) < -.05 for g, h in zip(lp, lp[1:]+lp[:1]))
+def gaps(C, M):
+    """圖上看不出來、審查會問的：缺口的尖內角、開口的位置有沒有公差。註記寫了而且有出處就不列"""
+    P = M.get("panels") or []; N = [n["文"] for n in C.get("註記", []) if str(n.get("出處", "")).strip()]; pos = str(C["_val"]("孔位公差") or ""); L = []
+    if any(notched(p["loops"][0]) for p in P) and not any("缺口" in t and "內角" in t and re.search(r"R\s*\d", t) for t in N): L.append(dict(項目="缺口內角", 說明="模型的缺口內角是尖角，圖照模型畫。刀具或雷射留下的圓角可以多大，要先決定或問加工廠"))
+    if pos and any(f["t"] in ("rect", "slot", "contour") for p in P for f in p["feat"]) and not any(re.search("開口|方孔|長圓孔|槽", t) and "±" in t for t in [pos, *N]): L.append(dict(項目="開口的位置公差", 說明="孔位公差只寫「孔」，沒寫包不包括方孔、長圓孔這些開口，開口的位置可以偏多少要確認"))
+    return [q for q in L if not any(q["項目"] == z["項目"] for z in C["待確認"])]
 def auto(R, C, M=None):
     L = [q for q in check.auto(R, C) if not (q["項目"] == "方孔內角" and told(R, C)) and not (q["項目"] == "折彎內 R" and any(re.search(r"折彎內 R\s*\d", n["文"]) and str(n.get("出處", "")).strip() for n in C.get("註記", [])))]; M = M or {}; B = M.get("bends") or []
     tilt = any(re.search("折彎(?:內側夾)?角", n["文"]) and re.search(r"[±到–]", n["文"]) and str(n.get("出處", "")).strip() for n in C.get("註記", []))      # 標了 90° 又寫 ISO 2768，角度的一般公差就生效，不能說沒有標
     L = [dict(q, 說明="圖上只標角度，會套一般公差 ISO 2768-m：短邊 10 到 50 是 ±0°30′，50 到 120 是 ±0°20′。先算裝配能偏多少，再把角度範圍寫進註記") if "折彎角" in q["項目"] else q for q in L if not (tilt and "折彎角" in q["項目"])]
     if B and all(b.get("sharp") for b in B): L = [dict(q, 說明="模型的折角是尖角，圖上沒有標內 R。要照廠商折得出來的 R 決定") if q["項目"] == "折彎內 R" else q for q in L]
     if M.get("seams") and not any(re.search("接合|接縫|角落", q["項目"]) for q in C["待確認"]): L.append(dict(項目="折邊角落的接合方式", 說明=f"模型有 {M['seams']} 個角落，兩片折邊直接碰在一起。要留縫、焊接還是不處理，沒有資料，圖上沒標", 擋加工=True))
-    return L
+    return L+(gaps(C, M) if M.get("panels") else [])
 def centred(D, R):
     """置中的尺寸：總長也標了、STEP 真的對稱、圖上有註記寫明對稱，或標了「(2× 40)」這種兩側缺口的參考尺寸，才可以由（總長－它）÷2 推出兩端。
     四個條件缺一個就不推，留給後面報漏標。回傳 (加上推出來的尺寸的紀錄, 問題)"""
@@ -288,7 +302,10 @@ def words(D, pdf):
     if len(g) != 1: bad.append(f"PDF 有 {len(g)} 頁")
     if a-b: bad.append("PDF 少了字："+"".join((a-b).elements())[:40])
     if b-a: bad.append("PDF 多了字："+"".join((b-a).elements())[:40])
-    return bad
+    return bad+[f"「{t}」斜著寫，× 看起來像 +，要寫水平" for t in tilted(g)]
+def tilted(g):
+    """斜著寫、又有乘號的字。直的（90 度）不算，× 還是 ×"""
+    return [t for p in g for b in p.get_text("dict")["blocks"] for l in b.get("lines", []) if min(map(abs, l["dir"])) > .1 and "×" in (t := "".join(s["text"] for s in l["spans"]))]
 def measured(D):
     """尺寸線在紙上的長度÷比例＝寫的數字"""
     bad = []
@@ -354,6 +371,9 @@ def todo(D, R):
     a, b, P_, C["_tol"] = known(C, *tol.check(R, C)); C["_tol"] = [x.replace("D 形孔平邊到中心", "D 形孔平邊到對面") if any(r["t"] == "flat" and r["far"] for r in R["rec"]) else x for x in C["_tol"] or []]; C["待確認"] += auto(R, C, D._M)+P_+([dict(項目="圓角和缺口 R 的公差", 說明="ISO 2768:2026 已刪掉外圓角和倒角的公差表，內凹的圓弧還適不適用沒有查到，圖上沒有另外標")] if any(r["t"] in ("rad", "bend") for r in R["rec"]) else [])
     if D._M["kind"] == "bent": C["待確認"].append(dict(項目="1:1 DXF 不是展開圖", 說明="1:1 DXF 是折好後各面的視圖，不能直接切割。展開尺寸由廠商依折彎內 R 計算"))
     return a, b
+def inner(C, M):
+    """設定檔的折彎內 R 和模型一樣嗎。出圖前的規格檢查也用"""
+    return list(dict.fromkeys(f"設定檔的內 R 是 {C['折彎內R']['值']}，模型是 {'尖角' if b.get('sharp') else num(b['r'])}" for b in M["bends"] if str(C["折彎內R"]["值"]).lstrip("R") != num(b["r"]))) if "折彎內R" in C else []
 def results(root, no, change):
     """改結果.json 裡的一筆。change(全部的紀錄)"""
     import hybrid
@@ -372,11 +392,11 @@ def run(D, out=None):
     dx, pdf = f"{dr}/{no}_草稿.dxf", f"{dr}/{no}_草稿.pdf"; D._sh.save(dx, pdf); R = record(D); J = {}
     J["畫圖腳本"] = script(D._me); J["裝得起來"], J["廠商做得到"] = todo(D, R); J["出處"] = C["_err"]+[f"[[特別公差]] {q['尺寸']} 沒有標在圖上" for q in C.get("特別公差", []) if id(q) not in D._used]
     J["照圖重建零件"], worst = rebuilt(D, R); J["尺寸量測"] = measured(D); J["圖框內"] = frame(D); J["型材"] = stocked(D); J["鏡像件"] = pair(D); J["相同組數"] = groups(D); J["沖孔示意"] = punch(D, pdf); check.cfg.cite(str(((C.get("沖孔") or {}).get("範圍") or {}).get("出處", "")), C["_err"], C["_root"]); J["孔代號"] = codes(D, R, letters(pdf)); J["輪廓"] = outline(D, pdf); J["字"] = words(D, pdf); J["版面"] = layout(D, pdf); J["標題欄"] = check.titles(R, {}); J["對話文字"] = check.talk(R)
-    if D._M["kind"] == "bent":
-        B = D._M["bends"]; J["折彎"] = folds(D, D.R)
-        if "折彎內R" in C: J["折彎"] += [f"設定檔的內 R 是 {C['折彎內R']['值']}，模型是 {'尖角' if b.get('sharp') else num(b['r'])}" for b in B if str(C["折彎內R"]["值"]).lstrip("R") != num(b["r"])]
+    if D._M["kind"] == "bent": J["折彎"] = folds(D, D.R)+inner(C, D._M)
     if D._M["kind"] == "bent" and not any(v.iso for v in D.V): J["視圖"] = ["折板要放一個立體圖（iso），才不會折反"]
-    if J.get("版面") or J.get("圖框內"): pathlib.Path(dr, "放不下.txt").write_text(D.paper, encoding="utf-8")      # 下次自動換大一號的紙，見 hybrid.bigger
+    near = pathlib.Path(dr, "碰到.txt"); again = near.exists() and near.read_text(encoding="utf-8") == D.paper; few = not J["圖框內"] and 0 < len(J["版面"]) < 3 and not again      # 只碰到一兩處，先讓人移開；同一張紙第二次還沒過才算放不下
+    if few: near.write_text(D.paper, encoding="utf-8")
+    elif J["版面"] or J["圖框內"]: pathlib.Path(dr, "放不下.txt").write_text(D.paper, encoding="utf-8")      # 下次自動換大一號的紙，見 hybrid.bigger
     ok = not any(J.values()); must = [q["項目"] for q in C["待確認"] if q.get("擋加工")]
     if ok:
         shutil.move(pdf, f(".pdf")); shutil.move(dx, f("_圖紙.dxf")); shutil.rmtree(dr, ignore_errors=True); J["DXF"], note = fold_dxf(D, R, f(".dxf"), f(".pdf")) if D._M["kind"] in ("bent", "plate") or D._M.get("parts") else check.dxf(R, f(".dxf")); check.sources(R, C, f("_來源.md"), note); more(D, f("_來源.md")); check.pending(R, C, f("_待確認.md")); svg(D, f("_sheet.svg")); png(f(".pdf"), f(".png"), D.w); ok = not J["DXF"]
@@ -389,6 +409,7 @@ def run(D, out=None):
     for k, L in J.items():
         for x in L[:25]: print(f"  ✗ {k}：{x}")
         if len(L) > 25: print(f"  ✗ {k}：還有 {len(L)-25} 處")
+    if few: print("  ！只碰到一兩處，紙夠大：把那幾處移開，這次不換紙。再沒過就會自動換大一號")
     print("  視圖位置："+"；".join(f"{v.letter or v.name} x {v.box[0]:.0f}–{v.box[2]:.0f} y {v.box[1]:.0f}–{v.box[3]:.0f}" for v in D.V))
     for x in crossing(D)+cross_dims(D): print("  ！看圖時注意："+x)
     if must: print("  ？還沒定案："+"、".join(must))

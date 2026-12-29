@@ -16,7 +16,7 @@ ok('只給 STEP 也出得來，沒填的列待確認', '材料' in R['TEST-T1'][
 ok('排版兩次結果相同', a == recs())
 for n in ('MNT-04', 'BRK-03', 'TEST-T3'): rc, t = cli('selftest', n); ok(f'{n} 弄壞的圖都抓得到', rc == 0 and '★' not in t, t)
 ok('有沒定案的值時不放行', cli('release', 'MNT-04')[0] == 1)
-T = W+'/MNT-04.toml'; s = open(T, encoding='utf-8').read(); s = s[:s.index('[["待確認"]]')]+'["孔位公差"]\n"值" = "±0.2"\n"出處" = "測試用"\n'
+T = W+'/MNT-04.toml'; s = open(T, encoding='utf-8').read(); s = s[:s.index('[["待確認"]]')].replace('"鋁 6061"', '"鋁 6061-T6"')+'["孔位公差"]\n"值" = "±0.2"\n"出處" = "測試用"\n'+'\n["表面處理"]\n"值" = "不處理"\n"出處" = "測試用"\n'
 fit = lambda o, lo, hi: f'\n[["配合"]]\n"對象" = "{o}"\n"配合" = "測試件"\n"下" = {lo}\n"上" = {hi}\n"算法" = "測試用"\n"出處" = "測試用"\n'
 P = W+'/step2shopdrawing.toml'; p0 = open(P, encoding='utf-8').read(); ab = lambda src, **k: open(P, 'w', encoding='utf-8').write(p0+''.join(f'\n["加工能力"."銑"."{a}"]\n"正負" = {v}\n"來源" = "{src}"\n"出處" = "測試用"\n' for a, v in k.items()))
 s0 = s; put = lambda x: open(T, 'w', encoding='utf-8').write(x); st = lambda: (cli('check', T), res()['MNT-04'])[1]
@@ -31,12 +31,12 @@ ok('沒審查不放行', cli('release', 'MNT-04')[0] == 1)
 for p in '一二':
     t = cli('review', 'MNT-04')[1]; q = json.loads(t[t.index('{\n "圖號"'):]); ok(f'審查單輪到第{p}部分', q['部分'] == p)
     json.dump(q, open(W+'/a.json', 'w', encoding='utf-8')); ok('沒填的審查單不收', cli('review', '--save', W+'/a.json')[0] == 1)
-    for v in q['回答'].values(): v.update(結果='通過', 理由='測試程式填的答案')
+    for k, v in q['回答'].items(): v.update(結果='通過', 理由='測試程式填的答案 '+k)
     json.dump(q, open(W+'/a.json', 'w', encoding='utf-8')); ok('填好就存', cli('review', '--save', W+'/a.json')[0] == 0)
 rc, t = cli('release', 'MNT-04'); ok('全部過關才放行', rc == 0 and len(os.listdir(W+'/送加工/MNT-04_A')) == 3, t)
 b = open(O+'/MNT-04/MNT-04.pdf', 'rb').read(); open(O+'/MNT-04/MNT-04.pdf', 'ab').write(b'\n%x\n'); ok('PDF 被改過就不放行', cli('release', 'MNT-04')[0] == 1); open(O+'/MNT-04/MNT-04.pdf', 'wb').write(b)
 edit(T, '"出處" = "測試用"', ''); rc, t = cli(T); ok('值沒有出處就失敗', rc == 1 and '沒有寫出處' in t, t); ok('失敗就不放行', cli('release', 'MNT-04')[0] == 1)
-edit(T, '"值" = "±0.2"\n', '"值" = "±0.2"\n"出處" = "測試用"\n'); edit(T, '所有銳邊去毛邊。"\n', '孔徑請先詢問。"\n'); rc, t = cli(T); ok('圖上有對話文字就失敗', rc == 1 and '對話' in t, t)
+edit(T, '"值" = "±0.2"\n', '"值" = "±0.2"\n"出處" = "測試用"\n'); edit(T, '"值" = "不處理"\n', '"值" = "不處理"\n"出處" = "測試用"\n'); edit(T, '所有銳邊去毛邊。"\n', '孔徑先詢問客戶。"\n'); rc, t = cli(T); ok('圖上有對話文字就失敗', rc == 1 and '對話' in t, t)
 open(W+'/壞檔.step', 'w').write('x'); rc, t = cli(W+'/壞檔.step'); ok('壞掉的 STEP 說得出原因，不當掉', rc == 1 and 'Traceback' not in t, t)
 rc, t = cli(W+'/沒有.step'); ok('檔案不存在說得出來', rc != 0 and '找不到' in t and 'Traceback' not in t, t)
 cli(H+'/TEST-T4.step', '--plan-only'); L = {r['text']: r['side'] for r in json.load(open(O+'/_work/TEST-T4/plan.json', encoding='utf-8'))['rec'] if r.get('text') in ('62', '62.5')}; os.path.exists(H+'/TEST-T4.toml') and os.remove(H+'/TEST-T4.toml'); ok('差 0.5 mm 的兩個座標分在兩側標', len(set(L.values())) == 2, str(L))

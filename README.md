@@ -87,6 +87,15 @@ python -m step2shopdrawing.drafting selftest 零件_draw.py    # 把圖弄壞幾
 | 失敗 | 有檢查沒過，指令回傳 1 |
 
 ## 送加工前
+先查規格齊不齊，缺的一次問完。沒齊不會印審查單：
+```powershell
+python -m step2shopdrawing.drafting spec MNT-04.toml   # 好幾件可以一起給，也收資料夾
+```
+圖上有註記時，出圖前先給兩位沒看過專案的人（或代理）讀純文字。讀過的句子會記在專案的 `試讀過的句子.json`，下次同樣的句子不用再讀：
+```powershell
+python -m step2shopdrawing.drafting batch 資料夾 …      # 好幾件一起做：每張圖印一行狀態和下一步
+python -m step2shopdrawing.drafting notes MNT-04.toml  # 沒讀過的才印試讀單，好幾件可以一起給
+```
 先自己打開 PNG 看一次。再請沒參與製作的人（或代理）做兩部分審查：
 ```powershell
 python -m step2shopdrawing review MNT-04               # 印出審查單：第一部分只看 PDF
@@ -96,7 +105,7 @@ python -m step2shopdrawing review --save 答案.json
 python -m step2shopdrawing review --status             # 看誰還不能送、原因是什麼
 python -m step2shopdrawing release MNT-04              # 全部過關才複製到 送加工\
 ```
-`release` 把 PDF、DXF、STEP 複製到 `送加工\<圖號>_<版次>\`，`--to` 可換資料夾。圖、設定檔或 STEP 改過就要重出、重審。出圖時用了 `--out`，這些指令也要帶。
+`release` 把 PDF、DXF、STEP 複製到 `送加工\<圖號>_<版次>\`，`--to` 可換資料夾。圖、設定檔或 STEP 改過就要重出、重審。只改註記時，重出後再執行 `review`，程式比對過其他地方都沒變，就只審改過的句子；內容完全沒變就不用重審。出圖時用了 `--out`，這些指令也要帶。
 
 ## 設定檔
 專案設定檔 `step2shopdrawing.toml`（放在零件資料夾或上層）：
@@ -143,7 +152,7 @@ step = "MNT-04.step"          # 相對這個設定檔；不寫就找 <圖號>.st
 | `[["孔註"]]` | 改某種孔的標法：`孔`（如 `Ø13`、`28×47`）、`文`（取代標註）、`公差` |
 | `[["特別公差"]]` | 某個距離另給公差：`尺寸`、`上`、`下`（數字） |
 | `[["改形"]]` | 模型的圓孔改成定案孔形：`孔`（原直徑）、`孔數`、`做法`（`D形` 或 `換直徑`）、`直徑`；D 形再加 `平邊距中心`、`平邊方向` |
-| `["型材"]` | 定長型材：`名稱`、`斷面`（斷面 JSON 檔，寫法見下） |
+| `["型材"]` | 買市售的定長型材：`名稱`、`出處`。外形和壁厚會加括號，不套一般公差。名稱要同時寫進材料，方管再寫明「市售」，例如「鋁 6063-T5，市售 30×30×2 方管」；有好幾件（底座＋蓋）再加 `斷面`（斷面 JSON 檔，寫法見下）。斷面真的要加工到一般公差時寫 `"市售" = false` |
 | `["檢查"]` | 寫在 `step2shopdrawing.toml`。`外掛` = 自訂檢查的 `.py`，提供 `check(R, C, d)`，回傳（不通過, 略過）兩個清單 |
 
 斷面 JSON：座標單位 mm，x 是離開孔那一面的距離，y 沿寬度；`孔面` 是有孔那片壁的 x 範圍，`指` 是引線指的點。

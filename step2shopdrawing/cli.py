@@ -4,7 +4,7 @@
   python -m step2shopdrawing A.toml B.toml 資料夾      出好幾張；資料夾代表裡面全部的設定檔
   python -m step2shopdrawing check  零件.toml          不重畫，只重跑檢查
   python -m step2shopdrawing init   [零件.step …]      只建設定檔；沒給零件就建專案設定檔 step2shopdrawing.toml
-  python -m step2shopdrawing review 圖號               印出審查單；--save 答案.json 存檔；--status 看進度
+  python -m step2shopdrawing review 圖號               印出審查單；只改註記時只審改過的句子（--full 整張重審）；--save 答案.json 存檔；--status 看進度
   python -m step2shopdrawing release 圖號 …            檢查、待確認、審查全部過關才把檔案複製到「送加工」
   python -m step2shopdrawing selftest 圖號             故意把圖弄壞，確認檢查抓得到
   python -m step2shopdrawing doctor                    看電腦缺什麼
@@ -20,7 +20,7 @@ def name(c): return os.path.splitext(os.path.basename(c))[0]
 def split(L, n): return [q for q in (L[i::n] for i in range(n)) if q]
 def plan(cfgs, work, jobs):
     for c in cfgs: f = f'{work}/{name(c)}/plan.json'; os.path.exists(f) and os.remove(f)      # 不留上次的，免得當成這次的結果
-    P = [subprocess.Popen([FC+'python.exe', HERE+'/plan.py', work]+g, stdout=subprocess.PIPE, stderr=subprocess.STDOUT) for g in split(cfgs, jobs)]
+    P = [subprocess.Popen([FC+'python.exe', HERE+'/plan.py', work]+g, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=env.clean()) for g in split(cfgs, jobs)]
     for p in P: bind(p)
     T = [p.communicate()[0].decode('utf-8', 'replace').strip() for p in P]; print('\n'.join(T)); lost = [c for c in cfgs if not os.path.exists(f'{work}/{name(c)}/plan.json')]
     if lost: raise SystemExit(f'排版程式沒跑起來（FreeCAD 在 {FC}）。上面是它的錯誤訊息。沒做的：'+'、'.join(map(name, lost)))
@@ -84,7 +84,7 @@ def make(cfgs, out, jobs, plan_only=False, check_only=False):
 def main(argv=None):
     A = list(sys.argv[1:] if argv is None else argv); cmd = A.pop(0) if A and A[0] in ('make', 'check', 'init', 'review', 'release', 'selftest', 'doctor') else 'make'
     a = argparse.ArgumentParser(prog='step2shopdrawing', description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter, usage=argparse.SUPPRESS); a.add_argument('items', nargs='*', help=argparse.SUPPRESS)
-    for f, k in (('--out', dict(default='out')), ('--jobs', dict(type=int, default=2)), ('--plan-only', dict(action='store_true')), ('--save', {}), ('--status', dict(action='store_true')), ('--to', dict(default='送加工'))): a.add_argument(f, help=argparse.SUPPRESS, **k)
+    for f, k in (('--out', dict(default='out')), ('--jobs', dict(type=int, default=2)), ('--plan-only', dict(action='store_true')), ('--save', {}), ('--status', dict(action='store_true')), ('--full', dict(action='store_true')), ('--anyway', dict(action='store_true')), ('--to', dict(default='送加工'))): a.add_argument(f, help=argparse.SUPPRESS, **k)
     o = a.parse_args(A); out = os.path.abspath(o.out).replace('\\', '/')
     if cmd == 'doctor':
         D = env.doctor(); [print('✓' if b else '✗', n, '：', c) for n, b, c in D]; return 0 if all(b for _, b, _ in D) else 2
@@ -93,7 +93,7 @@ def main(argv=None):
         if o.items: [print('設定檔：', c) for c in configs(o.items)]; return 0
         if os.path.exists(cfg.PROJECT): print(cfg.PROJECT, '已經有了，沒有動它'); return 0
         open(cfg.PROJECT, 'w', encoding='utf-8', newline='\n').write(cfg.PRJ); print('建好', os.path.abspath(cfg.PROJECT), '，請填繪圖人和單位'); return 0
-    if cmd in ('review', 'release'): import review; return review.save(o.save, out) if o.save else review.status(out) if o.status else review.form(o.items, out) if cmd == 'review' else review.release(o.items, out, os.path.abspath(o.to))
+    if cmd in ('review', 'release'): import review; return review.save(o.save, out) if o.save else review.status(out) if o.status else review.form(o.items, out, o.full, o.anyway) if cmd == 'review' else review.release(o.items, out, os.path.abspath(o.to))
     if cmd == 'selftest': import selftest; return max([selftest.run(f'{out}/{n}') for n in o.items], default=2)
     if not o.items: a.print_help(); return 2
     need(); return make(configs(o.items), out, max(1, o.jobs), o.plan_only, cmd == 'check')

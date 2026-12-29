@@ -29,7 +29,7 @@ def rebuild(R):
     for i in range(3):
         d = next((v for (k, c), v in X.items() if k == i and abs(c-L[i]) < TOL), None)
         if d is None and not (R['kind'] == 'plate' and abs(L[i]-R['t']) < .05): bad.append(f'外形 {"XYZ"[i]} 方向 {num(L[i])} 沒有標')
-    if R['kind'] == 'profile' and not R.get('stock') and not any(r['t'] == 'thick' and abs(r['val']-(R.get('wall') or -1)) < .006 for r in R['rec']): bad.append('管壁厚沒有標或標錯，設定檔也沒有寫型材')
+    if R['kind'] == 'profile' and (R.get('wall') or not R.get('stock')) and not any(r['t'] == 'thick' and abs(r['val']-(R.get('wall') or -1)) < .006 for r in R['rec']): bad.append('管壁厚沒有標或標錯')      # 市售的方管也要標，不然不知道要買多厚的
     if R['kind'] in ('plate', 'bent') and not any(r['t'] == 'thick' and abs(r['val']-R['t']) < .006 for r in R['rec']): bad.append('板厚沒有標或標錯')
     sizes = [r['key'] for r in R['rec'] if r['t'] == 'size']; rads = {r['r'] for r in R['rec'] if r['t'] in ('rad', 'bend')}; flats = [r['val'] for r in R['rec'] if r['t'] == 'flat']; seen = Counter()
     for f in R['faces']:
@@ -214,6 +214,13 @@ def auto(R, C):
         say = lambda *K: any(all(k in q['項目'] for k in K) for q in C['待確認'])
         if '折彎內R' not in C and not say('折彎', 'R') and not say('折彎', '半徑'): P.append(dict(項目='折彎內 R', 說明='圖上的內 R 照模型標，要確認廠商折得出來。確認後寫 ["折彎內R"]', 擋加工=True))
         if '折彎角公差' not in C and not say('折彎角'): P.append(dict(項目='折彎角公差', 說明='沒有依據，圖上沒標', 擋加工=True))
+    if R['kind'] == 'profile':
+        q = C.get('型材'); mine = [w for w in C['待確認'] if re.search('管材|型材|壁厚', w['項目'])]; name = str((q or {}).get('名稱') or '')
+        if not q and mine: [w.update(擋加工=True) for w in mine]
+        elif not q: P.append(dict(項目='管材的外形、壁厚和角 R', 說明='設定檔沒有寫 ["型材"]，圖上會套一般公差，但市售管材不一定符合。買市售的就寫 ["型材"] 的 名稱、出處，外形和壁厚會加括號；真的要加工到一般公差，再加 "市售" = false', 擋加工=True))
+        elif R.get('stock'):      # 模型的角常畫成尖角，圖上不寫是市售的，廠商不知道斷面照誰的
+            t = '；'.join(str(x or '') for x in [C['_val']('材料'), *[n.get('文') for n in C.get('註記', [])]])
+            if not name or name not in t or R.get('wall') and not re.search('市售|型錄|原廠|型號', t): P.append(dict(項目='型材的名稱', 說明=f'圖上沒有寫清楚買哪一種型材，廠商不知道斷面和角 R 照什麼。把 ["型材"] 的名稱「{name}」寫進材料'+('，並寫明是市售的，例如「鋁 6063-T5，市售 30×30×2 方管」' if R.get('wall') else '或註記'), 擋加工=True))
     return P
 
 # ───────────── 4. 附帶檔案 ─────────────

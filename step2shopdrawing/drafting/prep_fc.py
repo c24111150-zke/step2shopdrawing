@@ -113,9 +113,9 @@ def model(C):
         n = V(*max(best, key=lambda k: len(best[k]))); f = max((q for q, m in G.planes(sh) if m.dot(n) > .9999), key=lambda q: q.Area); R["n"] = n; pan = [panel(f, n, R, C)]
         far = min(p.Point.dot(n) for p in sh.Vertexes); deep = [g.Surface for g in cy if abs(abs(g.Surface.Axis.dot(n))-1) < 1e-4 and any(abs(p.Point.dot(n)-far) < 1e-3 for p in g.Vertexes)]
         for q in pan[0]["feat"]: q["one"] = q["t"] == "hole" and not any(abs(c.Radius*2-q["d"]) < 1e-3 and math.dist([c.Center[i] for i in pan[0]["ax"]], (q["u"], q["v"])) < 1e-3 for c in deep)
-        if not C.get("型材"):
+        if not C.get("型材", {}).get("斷面") and len(S) == 1:
             wall = P.tube_wall(R["section"])
-            if not wall: raise P.Fail("型材斷面不是等壁厚的方管，尺寸標不全。買現成型材就在設定檔寫 [型材] 和型號出處")
+            if not wall and not C["_stock"]: raise P.Fail("型材斷面不是等壁厚的方管，尺寸標不全。買現成型材就在設定檔寫 [型材] 和型號出處")
     else: raise P.Fail(f"零件類型「{kind}」檢查程式還不支援（只支援平板、直角折板、有孔的定長型材）")
     lost = [q["孔"] for q in C.get("孔註", []) if q["孔"] not in {f.get("noted") for p in pan for f in p["feat"]}]
     if lost: raise P.Fail("設定檔的 [[孔註]] 在零件上找不到對應的孔："+"、".join(lost))
@@ -129,7 +129,7 @@ def model(C):
     if kind == "profile": M["axis"] = R["axis"]
     if kind == "profile" and C.get("型材", {}).get("斷面"): S = stock(C, pan[0], R["axis"], [b.XLength, b.YLength, b.ZLength], S, M)
     if C.get("鏡像件"): M["handed"] = handed(whole)
-    return whole, S, dict(M, kind=kind, t=t, wall=wall, stock=bool(C.get("型材")), bbox=[r4(b.XLength), r4(b.YLength), r4(b.ZLength)], panels=pan, bends=B, log=log+R.get("warn", []), sha256=hashlib.sha256(open(C["_step"], "rb").read()).hexdigest())
+    return whole, S, dict(M, kind=kind, t=t, wall=wall, stock=C["_stock"], bbox=[r4(b.XLength), r4(b.YLength), r4(b.ZLength)], panels=pan, bends=B, log=log+R.get("warn", []), sha256=hashlib.sha256(open(C["_step"], "rb").read()).hexdigest())
 
 def stock(C, p, a, L, S, M):
     """型材的真正斷面（STEP 只畫簡化的形狀）：照 [型材] 的斷面檔做出實體，把 STEP 的孔鑽進去，給剖面用"""

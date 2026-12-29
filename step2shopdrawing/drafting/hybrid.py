@@ -62,12 +62,19 @@ def prepare(toml, views):
         fc = env.freecad()
         if not fc: raise Bad("找不到 FreeCAD")
         json.dump(dict(pkg=PKG, here=HERE, cfg=toml, out=out, views=views), open(out+".job", "w", encoding="utf-8")); 
-        with slot("freecad", int(os.environ.get("AI_DRAFTING_FC_SLOTS", 6)), 600): p = subprocess.run([fc+"python.exe", HERE+"/prep_fc.py", out+".job"], capture_output=True, encoding="utf-8", errors="replace")
+        with slot("freecad", int(os.environ.get("AI_DRAFTING_FC_SLOTS", 6)), 600): p = subprocess.run([fc+"python.exe", HERE+"/prep_fc.py", out+".job"], env=env.clean(), capture_output=True, encoding="utf-8", errors="replace")
         os.remove(out+".job")
         if not os.path.exists(out): raise Bad("FreeCAD 沒有產生結果：\n"+(p.stderr or p.stdout)[-1500:])
     r = json.load(open(out, encoding="utf-8"))
     if "error" in r: os.remove(out); raise Bad(r["error"])
     return C, r
+
+def notes(C):
+    """圖上會印的註記，照順序。出圖和出圖前的試讀都用這一份"""
+    N = [dict(q) for q in C.get("註記", [])]; q = C.get("孔位公差") or {}
+    if v := C["_val"]("孔位公差"): N.insert(0, {"文": f"孔位公差 {v}", "關鍵": "孔位公差", "出處": q["出處"]} if str(v).startswith("±") else {"文": v, "出處": q["出處"]})      # 一般公差不管孔位，要分開寫；標題欄也放不下
+    for q in N: q["文"] = q["文"] if q["文"][-1:] in "。！？.」" else q["文"]+"。"
+    return N
 
 class _Sheet(K.Sheet):
     """記下每一個寫上圖的字，最後和 PDF 對"""
@@ -172,11 +179,14 @@ class View:
         for i in sorted({e.get("part", 0) for e in s._g["cut"]}): s._hatch1([e for e in s._g["cut"] if e.get("part", 0) == i], -1 if i % 2 else 1)
     def _wall(s):
         """型材的剖面切過孔中心時，孔壁上畫中心線"""
-        if not s._stock: return
-        M = s._D._M; p = M["panels"][0]; k = p["axis"]; a, b = sorted(M["wall_at"]); i = 0 if s._ax[0][0] == k else 1; g = s._ax[i][1]; j, h = s._ax[1-i]; m = 4/s.s
+        M = s._D._M; W = M.get("wall_at")
+        if M["kind"] != "profile" or s._cut[0] != M["axis"] or not (W or M["wall"]): return
+        p = M["panels"][0]; k = p["axis"]; w = M["wall"]; L = M["bbox"][k]; near = [0, w] if p["pos"] < L/2 else [L-w, L] if not W else W; i = 0 if s._ax[0][0] == k else 1; g = s._ax[i][1]; j, h = s._ax[1-i]; m = 4/s.s
         for f in p["feat"]:
             c = {p["ax"][0]: f["u"], p["ax"][1]: f["v"]}
-            if abs(c[M["axis"]]-s._cut[1]) < EPS: z = lambda x: s._v.to((g*x, h*c[j]) if i == 0 else (h*c[j], g*x)); s._D._sh.line(z(a-m), z(b+m), "中心線")
+            if abs(c[M["axis"]]-s._cut[1]) > EPS: continue
+            z = lambda x: s._v.to((g*x, h*c[j]) if i == 0 else (h*c[j], g*x))
+            for a, b in [sorted(W or near)]+([] if W or f.get("one") else [sorted(L-x for x in near)]): s._D._sh.line(z(a-m), z(b+m), "中心線")      # 對面管壁也有孔就兩邊都畫
     def _hatch1(s, E, g):
         P = []; v = s._v; back = lambda p: (v.ref[0]+(p[0]-v.at[0])/v.s, v.ref[1]+(p[1]-v.at[1])/v.s)
         for e in E:
@@ -310,7 +320,8 @@ class View:
         k, i, g = s._axis(ax); A, ca, La = s._node(k, a); B, cb, Lb = s._node(k, b); u, v = sorted((abs(A), abs(B))); d = v-u; text = num(d); D = s._D; M = D._M
         if d < .005: raise Bad(f"{ax} {a} 和 {b} 是同一個位置")
         whole = M["stock"] and i != M.get("axis") and u < .01 and abs(v-M["bbox"][i]) < .01      # 現成型材的外形，不是加工出來的
-        if M.get("parts") and whole and not ref: raise Bad(f"{ax} {num(d)} 是現成型材的外形，要用 ref=True 標成參考尺寸")
+        wall = M["stock"] and s._cut is not None and M["wall"] and abs(d-M["wall"]) < .006      # 市售方管的壁厚，也不是加工出來的
+        if (whole or wall) and not ref: raise Bad(f"{ax} {num(d)} 是現成型材的{'外形' if whole else '壁厚'}，要用 ref=True 標成參考尺寸")
         if s._stock and not whole: raise Bad("型材的剖面只能標外形（參考尺寸）。壁厚和底厚不是量出來的，孔的位置標在有孔的那一面")
         if each and (every or ref or ca == cb): raise Bad("each=True 要一端是圓弧的圓心、另一端是邊，不能和 every、ref 一起用")
         own = s._arc_at(k, A if ca else B) if each else None; two = False
@@ -344,9 +355,10 @@ class View:
                 E_ = [b_ for f, _, b_ in s._feats() if f["t"] in ("rect", "contour")]; m = sum(tuple(f["key"]) in K and any(b_[1-k] < q[1-k] < b_[3-k] and min(abs(b_[k]-q[k]-d), abs(q[k]-b_[k+2]-d)) < .006 for b_ in E_) for q, f in O) or sum(tuple(f["key"]) in K and abs(q[k]-abs(h)) < EPS for q, f in O)
                 text = f"{m}× {text}"
         shown = f"({text})" if ref else text; s._put(k, A, B, La, Lb, s._line_at(k, side, level, inside), shown, out, slide)
-        if ref and every and u < .01 and m == 2: D._sides.append((i, v))      # 兩側缺口一樣大，寫在圖上的參考尺寸，給 finish.centred 用
+        if ref and every and s._cut is None and u < .01 and m == 2: D._sides.append((i, v))      # 兩側缺口一樣大，寫在圖上的參考尺寸，給 finish.centred 用
         if ref: x0, x1 = sorted((g*A, g*B)); D._refs.append((shown, f"由 STEP 量出：{AXN[i]} {num(x0, 3)}（{s._what(k, x0)}）到 {AXN[i]} {num(x1, 3)}（{s._what(k, x1)}），標在「{s.name}」"))
-        if ref and not (whole and M.get("parts")): return s
+        if ref and wall: D.R.append(dict(t="thick", val=round(d, 2), text=shown))
+        if ref and not whole: return s
         s._rec("lin", i, u, v, shown, "孔到開口" if edge else "線性", ref=ref, ctr=ctr, tol=tl); D.R[-1].update(back=abs(A) > abs(B), **({"two": True} if two else {}), **({"each": own, "ca": abs(abs(A if ca else B)-u) < EPS, "cb": abs(abs(A if ca else B)-v) < EPS} if own else {}))
         for x, y in (P if every else []):
             if abs(x-u) > EPS and (abs(x-u) > EPS or abs(y-v) > EPS): s._rec("lin", i, x, y, shown, "同形", ctr=ctr, val=round(d, 2))
@@ -553,10 +565,10 @@ class View:
         if any(z["t"] == "angle" and abs(z["val"]-ang) < .01 for z in s._D.R): raise Bad(f"{num(ang)}° 已經標過")
         n = lines([z for z in s._D._M["bends"] if abs(z["angle"]-b["angle"]) < .01]); t = (f"{n}× " if n > 1 else "")+f"{num(ang)}°"; o = s._v.to(v); w = lambda d: s._v.to((v[0]+d[0]*radius/s.s, v[1]+d[1]*radius/s.s)); a, z = w(e1), w(e2)
         if (math.atan2(e2[1], e2[0])-math.atan2(e1[1], e1[0])) % (2*math.pi) > math.pi: a, z = z, a
-        flat = not E; need = 14 if flat else sh.width(t, H)+13; arc = radius*math.radians(ang)
+        flat = not E or n > 1; need = 14 if flat else sh.width(t, H)+13; arc = radius*math.radians(ang)
         if arc < need: raise Bad(f"{t} 放不進半徑 {radius} 的弧，radius 至少 {math.ceil(need/math.radians(ang))}")
         k = math.atan2(m[1], m[0]); D = sh.m.add_angular_dim_3p(base=(o[0]+radius*math.cos(k), o[1]+radius*math.sin(k)), center=o, p1=a, p2=z, dimstyle="GB", text=" " if flat else t, override=dict(dimse1=1, dimse2=1), dxfattribs={"layer": "尺寸"}); D.render()
-        if flat: h = radius+1.6+abs(math.cos(k))*sh.width(t, H)/2+abs(math.sin(k))*H/2; sh.text(t, (o[0]+h*math.cos(k), o[1]+h*math.sin(k)), H, "c", 0, "尺寸")      # 尖角折彎的字寫水平，放在弧的外側
+        if flat: h = radius+1.6+abs(math.cos(k))*sh.width(t, H)/2+abs(math.sin(k))*H/2; sh.text(t, (o[0]+h*math.cos(k), o[1]+h*math.sin(k)), H, "c", 0, "尺寸")      # 尖角折彎、有乘號的都寫水平，放在弧的外側；× 斜 45 度看起來像 +
         else: sh.log.append(t)
         s._D.R.append(dict(t="angle", val=ang, n=n, text=t)); return s
     def thick(s, p, to):
@@ -744,11 +756,9 @@ class Drawing:
         T = dict(C["_title"], title=C["圖名"], drawing_number=C["圖號"], revision_index=C.get("版次", "A"), date_of_issue=str(C.get("日期", "")), scale=sc_text(s._s), part_material=d("材料"), general_tolerances=tl, supplementary_title_1=(f"數量：{q['值']} {q.get('單位', '件')}"+(f"（{q['說明']}）" if q.get("說明") else "")) if q["值"] != "" else "", supplementary_title_2="單位：mm"+(f"；表面：{d('表面處理')}" if d("表面處理") else ""))
         s.T = {k: str(T.get(k, "") or "") for k in FIELDS}; s._sh.template(f"{s.paper}_Landscape", s.T, angle=3)
     def _note_lines(s):
-        N = s._C.setdefault("註記", [])
-        if v := s._C["_val"]("孔位公差"): N.insert(0, {"文": f"孔位公差 {v}", "關鍵": "孔位公差", "出處": s._C["孔位公差"]["出處"]} if str(v).startswith("±") else {"文": v, "出處": s._C["孔位公差"]["出處"]})      # 一般公差不管孔位，要分開寫；標題欄也放不下
+        N = s._C["註記"] = notes(s._C)
         if not N: return
         if s._notes is None: raise Bad("設定檔有註記，要用 notes(at=…) 指定位置")
-        for q in N: q["文"] = q["文"] if q["文"][-1:] in "。！？.」" else q["文"]+"。"
         x, y = s._notes; s._sh.text("註記：", (x, y), H, "l")
         for q in N:
             t = f"{N.index(q)+1}. {q['文']}"; cur = ""

@@ -16,7 +16,12 @@ def cite(t, err, root):
         if not os.path.exists(f): err.append(f'出處的檔案不存在：{m[1]}（從 {root} 算起）'); continue
         L = open(f, encoding='utf-8-sig', errors='replace').read().split('\n')
         err += [f'出處的原文找不到：{m[1]}「{q}」' for q in re.findall(r'「([^」]+)」', m[2]) if not any(q in x for x in L)]
-VALUES = ('件數', '材料', '一般公差'); TITLE = {'圖名': 'title', '件數': 'supplementary_title_1', '材料': 'part_material', '一般公差': 'general_tolerances', '日期': 'date_of_issue', '繪圖': 'creator', '單位': 'legal_owner_2'}
+METAL = re.compile('鋁|鋼|鐵|銅'); VALUES = ('件數', '材料', '一般公差'); TITLE = {'圖名': 'title', '件數': 'supplementary_title_1', '材料': 'part_material', '一般公差': 'general_tolerances', '日期': 'date_of_issue', '繪圖': 'creator', '單位': 'legal_owner_2'}
+TEACH = (('教廠商怎麼做', '裝夾|退火|降溫|先(?:切|鑽|銑|折|裁)|再(?:切|鑽|銑|折|裁|量)|(?:切割|鑽孔|折彎|加工)後再|刀具|對位|另外加工|雷射切|雷切|水刀|銑床|鋸切|鉸孔|刮刀|銼刀|砂紙|卡尺|三次元|投影機|塞規|用[^，。；]{1,8}量|板金廠|廠商決定'),
+    ('廠商本來就知道', '照圖|依圖|按圖|照原廠公差|都貫穿|不累積|折彎後的尺寸|注意|小心|避免'), ('口氣', '請|務必|必須|不得|禁止|建議|盡量'))
+def teach(t):
+    """註記在教廠商做事、提醒常識或下命令：回傳 (哪一類, 哪幾個字)；沒有回傳 None"""
+    return next(((k, m[0]) for k, p in TEACH if (m := re.search(p, re.sub(r'\s', '', str(t))))), None)
 def load(path):
     path = os.path.abspath(path).replace('\\', '/'); d = os.path.dirname(path); root, prj = project(d); err = []
     try: c = tomllib.load(open(path, 'rb'))
@@ -33,7 +38,10 @@ def load(path):
     for g in ('特別公差', '註記', '改形', '孔註'):
         for q in c.get(g, []):
             if not q.get('出處'): err.append(f'[[{g}]]「{q.get("文") or q.get("孔") or q.get("尺寸")}」沒有寫出處')
+    for t, why in [(q.get('文', ''), q.get('必要')) for q in c.get('註記', [])]+[(val('孔位公差'), c.get('孔位公差', {}).get('必要') if isinstance(c.get('孔位公差'), dict) else None)]:
+        if (m := teach(t)) and not why: err.append(f'註記「{t}」{m[0]}（{m[1]}），刪掉或改寫。註記只寫圖上看不出來、廠商不知道就會做錯的事；真的非寫不可，加 "必要" = "原因"')
     if '型材' in c and not c['型材'].get('出處'): err.append('「型材」沒有寫出處')
+    c['_stock'] = bool(c.get('型材')) and c['型材'].get('市售') is not False      # 買現成的：外形和壁厚加括號，不套一般公差
     for q in [x for v in c.values() for x in (v if isinstance(v, list) else [v]) if isinstance(x, dict) and x.get('出處')]: cite(q['出處'], err, root)
     if '折彎角公差' in c: c.setdefault('註記', []).append({'文': f'折彎角公差 {val("折彎角公差")}', '關鍵': '折彎角公差', '出處': c['折彎角公差'].get('出處', '')})
     if c.get('表面處理', {}).get('尺寸') in ('處理前', '處理後'): c.setdefault('註記', []).append({'文': f'圖上的尺寸和公差是表面{c["表面處理"]["尺寸"]}的尺寸', '關鍵': '表面處理', '出處': c['表面處理'].get('出處', '')})
@@ -44,7 +52,17 @@ def load(path):
         if v in (None, ''): blank.append(TITLE[k]); wait.append({'項目': k, '說明': f'還沒填，標題欄留白（寫在 {PROJECT} 的 [標題欄]）' if k in ('繪圖', '單位') else '還沒填，標題欄留白', '擋加工': True})
     for k in VALUES:
         if val(k) in (None, ''): c[k] = {'值': '', '出處': ''}
+    if '孔位公差' not in c: [q.update(擋加工=True) for q in wait if '孔位' in q.get('項目', '')]      # 自己寫成不擋加工也不行
     if '孔位公差' not in c and not any('孔位' in q.get('項目', '') for q in wait): wait.append({'項目': '孔位公差', '說明': '設定檔沒有寫孔位公差，一般公差也不管孔位，圖上沒標', '擋加工': True})
+    m = str(val('材料') or ''); say = lambda *K: any(k in t for k in K for t in [q.get('項目', '') for q in wait]+[n.get('文', '') for n in c.get('註記', [])]); add = lambda k, t: wait.append({'項目': k, '說明': t, '擋加工': True})
+    must = lambda k: [q.update(擋加工=True) for q in wait if re.search(k, q.get('項目', ''))]      # 沒填值又自己寫成不擋加工，也不行
+    if '表面處理' not in c: must('表面|鍍|塗|漆|陽極' if METAL.search(m) else '表面處理')
+    if METAL.search(m) and not re.search(r'\d', m): must('牌號')
+    if re.search('鋁', m) and not re.search(r'\d{4}[A-Z]?\s*-\s*[FOHTW]', m): must('調質')
+    if METAL.search(m):      # 這三樣沒寫，廠商一定會問；在 [[待確認]] 寫過同名的項目就不重複列
+        if '表面處理' not in c and not say('表面', '鍍', '塗', '漆', '陽極'): add('表面處理', '設定檔沒有寫要不要表面處理，圖上沒標')
+        if not re.search(r'\d', m): add('材料牌號', f'材料只寫「{m}」，沒有牌號') if not say('牌號') else None
+        elif re.search('鋁', m) and not re.search(r'\d{4}[A-Z]?\s*-\s*[FOHTW]', m) and not say('調質'): add('材料調質', f'材料只寫「{m}」，沒有調質（例如 H32、T6）')
     c['_title'] = dict(creator=t.get('繪圖', ''), approval_person='', legal_owner_1='', legal_owner_2=own[0], legal_owner_3=own[1], legal_owner_4=own[2], document_type='零件圖', responsible_department=t.get('部門', ''), document_status=t.get('狀態', '審核中'), language_code='', sheet_number='1 / 1')
     s = c.get('step') or next((n for n in (c['圖號']+x for x in ('.step', '.stp', '.STEP', '.STP')) if os.path.exists(f'{d}/{n}')), c['圖號']+'.step')
     c.update(_path=path, _root=root, _err=err, _val=val, _blank=blank, _plugin=prj.get('檢查', {}).get('外掛', ''), _step=s if os.path.isabs(s) else os.path.normpath(os.path.join(d, s)).replace('\\', '/'))

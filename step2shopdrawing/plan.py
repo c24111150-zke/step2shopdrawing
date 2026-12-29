@@ -536,7 +536,7 @@ def end_detail(ctx, mb, v, cfg, tall=False):
     for i, (c, o) in enumerate(sorted(mb.long_v.items(), reverse=True)):
         if min(o) > end: raise Fail('長條件寬度方向的位置有些不在左端，單一局部放大標不全')
         lin(ctx, b, w, 1, c, v.h, -(6+8*i), 0, 0)
-    if ctx.need_total(w, 1): lin(ctx, b, w, 1, 0, v.h, -(6+8*len(mb.long_v)) if mb.long_v else -7, 0, 0, ref=bool(cfg.get('型材')))
+    if ctx.need_total(w, 1): lin(ctx, b, w, 1, 0, v.h, -(6+8*len(mb.long_v)) if mb.long_v else -7, 0, 0, ref=cfg['_stock'])
     v.marks.append(((-.0, 0, end, v.h), let)); return b, w, let
 def title_of(b, t): x0, y0, x1, y1 = b.bbox(); b.p.text(t, (x0+x1)/2, y0-4, DH, 'middle', tag='title')
 
@@ -594,8 +594,8 @@ def section_block(ctx, shape, v, k, pos, let, cfg, t, prof=False, names=None):
             for P in polys:
                 z = [c[1-long] for c in P.exterior.coords if abs(c[long]-q) < 1e-6]
                 if z: b.p.line([pts(min(z)-2/s), pts(max(z)+2/s)])
-    ref = bool(cfg.get('型材')); un, vn = G.axis_name(w.u)[0], G.axis_name(w.v)[0]
-    td = thick_dim(ctx, b, w, polys, t, W, H, not prof) if t else None
+    ref = cfg['_stock']; un, vn = G.axis_name(w.u)[0], G.axis_name(w.v)[0]
+    td = thick_dim(ctx, b, w, polys, t, W, H, not prof, ref and not prof) if t else None
     for q_ in (0, 1):      # 主視圖或別的斷面標過的，這裡只當參考尺寸
         if w.short and long == q_: continue
         if not ctx.need_total(w, q_):
@@ -617,7 +617,7 @@ def section_block(ctx, shape, v, k, pos, let, cfg, t, prof=False, names=None):
         if rs: r = min(rs); q = rs[r]; n = len(q); m = q[0]; tx = f'{n}×R{num(r)}' if n > 1 else f'R{num(r)}'; ctx.add(t='bend', r=r, n=n, text=tx); leader(b, w.pg(m[:2]), tx, [(m[2]-m[0], -(m[3]-m[1]))]+DIAG, far=(6, 9, 13, 18))
     for i, (nm, q) in enumerate(names or []): p = w.pg(q); leader(b, p, nm, [(1, 1.6), (-1, 1.6), (-1, -1.6), (1, -1.6), (2, 1), (-2, 1)], h=TH, dot=True, far=(12, 18, 25))
     if prof and w.short is None or ref: pass
-    if ref and v.F0 and any(abs(q['u']-pos) < 1e-3 for q in v.F0): y = w.pg((0, v.F0[0]['v']))[1]; b.p.line([(-4, y), (7, y)], dash='c'); [b.p.line([w.pg((x_, q['v']-q['d']/2)), w.pg((x_, q['v']+q['d']/2))], .35) for q in hole for x_ in js['孔面']]
+    if ov and ref and v.F0 and any(abs(q['u']-pos) < 1e-3 for q in v.F0): y = w.pg((0, v.F0[0]['v']))[1]; b.p.line([(-4, y), (7, y)], dash='c'); [b.p.line([w.pg((x_, q['v']-q['d']/2)), w.pg((x_, q['v']+q['d']/2))], .35) for q in hole for x_ in js['孔面']]
     title_of(b, f'{let}-{let} ({sc_text(s)})'); return b
 def tube_wall(f):
     """斷面是直角方管而且四邊一樣厚，回傳壁厚；其他形狀回傳 None"""
@@ -631,7 +631,7 @@ def edge_pts(polys, k, L):
     P = [q for p in polys for q in p.exterior.coords]
     if k == 0: a = [y for x, y in P if x < 1e-3]; c = [y for x, y in P if x > L-1e-3]; return min(a), min(c)
     a = [x for x, y in P if y < 1e-3]; c = [x for x, y in P if y > L-1e-3]; return max(a), max(c)
-def thick_dim(ctx, b, w, polys, t, W, H, tube=False):
+def thick_dim(ctx, b, w, polys, t, W, H, tube=False, ref=False):
     """板厚：量在最長那段板的自由端"""
     best = None
     for P in polys:
@@ -646,7 +646,7 @@ def thick_dim(ctx, b, w, polys, t, W, H, tube=False):
     k, a, c, o = best; c1, c2 = sorted((a[k], c[k]))
     if k == 0: at = w.pg((0, o))[1]+(-6 if o > H/2 else 6)
     else: at = w.pg((o, 0))[0]+(6 if o > W/2 else -6)
-    lin(ctx, b, w, k, c1, c2, at, o, o, rec=False); ctx.add(t='thick', val=float(num(t)), text=num(t)); return k, int(at > (H*w.s if k == 0 else W*w.s))
+    lin(ctx, b, w, k, c1, c2, at, o, o, rec=False, ref=ref); ctx.add(t='thick', val=float(num(t)), text=f'({num(t)})' if ref else num(t)); return k, int(at > (H*w.s if k == 0 else W*w.s))
 def sec_letter(b, let, P):
     w = tw(let, DH); b.p.text(let, *min(P, key=lambda q: (lambda h: h[0]*10+h[1])(b.p.hits((q[0], q[1]-DH*1.05, q[0]+w, q[1]+.2), .3))), DH, 'start', tag='sec')
 def cut_marks(b, v, k, pos, let, off=1.5):
@@ -925,9 +925,9 @@ def main(cfgp, outp):
                         if abs(m.dot(f.Surface.Axis)) > .9999 and any(abs(p.Point.dot(m)-q.Vertexes[0].Point.dot(m)) < 1e-4 for p in f.Vertexes): c[tuple(round(z) for z in m)] += q.Area
             if not c: raise Fail('型材只裁長、沒有孔，不用出圖')
             R['n'] = V(*max(c, key=lambda q: c[q]))
-            if not cfg.get('型材'):
+            if not cfg.get('型材', {}).get('斷面'):
                 R['wall'] = tube_wall(R['section'])
-                if not R['wall']: raise Fail('型材斷面不是等壁厚的方管，尺寸標不全。買現成型材就在設定檔寫 [型材] 和型號出處')
+                if not R['wall'] and not cfg['_stock']: raise Fail('型材斷面不是等壁厚的方管，尺寸標不全。買現成型材就在設定檔寫 [型材] 和型號出處')
         why = []; got = spare = None
         for sheet in SHEETS:
             for s in SCALES:
@@ -966,7 +966,7 @@ def main(cfgp, outp):
                 if w.crop or getattr(w, 'section', False): continue
                 for f in w.faces: o, I = face_loops(w, f); faces.append(dict(view=w.name, w=w.w, h=w.h, ax=[G.axis_name(w.u), G.axis_name(w.v)], loops=[[{a: z for a, z in x.items()} for x in l.seg] for l in [o]+I], bend=[q for q in getattr(w, 'bend', [])], main=w is v))
         prim = [q for b in blocks for q in b.p.prim]; dims = [q for b in blocks for q in b.dims]
-        res.update(ok=True, kind=R['kind'], wall=R.get('wall'), stock=bool(cfg.get('型材')), t=R.get('t'), size=[round(x, 4) for x in R['size']], bbox=[bb_ for bb_ in (whole.BoundBox.XLength, whole.BoundBox.YLength, whole.BoundBox.ZLength)], sheet=dict(name=sheet[0], W=sheet[1], H=sheet[2]), scale=v.s, title=title, views=views, prim=prim, dims=dims, rec=ctx.rec, derived=ctx.der, faces=faces, merge=sorted(set(ctx.merge)), warn=ctx.warn, over=ctx.over, table=ctx.table, cmap=ctx.cmap, tries=why, boxes=[[b.name, b.bbox()] for b in blocks])
+        res.update(ok=True, kind=R['kind'], wall=R.get('wall'), axis=R.get('axis'), stock=cfg['_stock'], t=R.get('t'), size=[round(x, 4) for x in R['size']], bbox=[bb_ for bb_ in (whole.BoundBox.XLength, whole.BoundBox.YLength, whole.BoundBox.ZLength)], sheet=dict(name=sheet[0], W=sheet[1], H=sheet[2]), scale=v.s, title=title, views=views, prim=prim, dims=dims, rec=ctx.rec, derived=ctx.der, faces=faces, merge=sorted(set(ctx.merge)), warn=ctx.warn, over=ctx.over, table=ctx.table, cmap=ctx.cmap, tries=why, boxes=[[b.name, b.bbox()] for b in blocks])
     except Fail as e: res['errors'].append(str(e))
     json.dump(res, open(fn, 'w', encoding='utf-8'), ensure_ascii=False, indent=1, default=lambda o: list(o)); preview(res, outp+'/preview.png') if res['ok'] else None
     print(res['no'], '✓' if res['ok'] else '✗', res.get('kind'), res.get('sheet', {}).get('name'), sc_text(res['scale']) if res['ok'] else '', res['errors'], '警告', res.get('warn'), '多標', res.get('over')); return res['ok']
