@@ -4,6 +4,7 @@ import os, sys, collections
 if hasattr(sys.stdout, "reconfigure"): sys.stdout.reconfigure(encoding="utf-8")
 sys.path.append(os.path.dirname(sys.executable))
 import FreeCAD, Part
+import os, sys, collections      # FreeCAD 26.3 匯入時會清掉主程式先匯入的名稱，所以再匯入一次
 s = Part.Shape(); s.read(sys.argv[1])
 b = s.BoundBox
 print("實體數", len(s.Solids), "有效", s.isValid(), "體積", round(s.Volume, 3))

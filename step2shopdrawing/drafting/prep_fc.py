@@ -4,6 +4,7 @@ import sys, json, hashlib, math
 sys.stdout.reconfigure(encoding="utf-8")
 J = json.load(open(sys.argv[1], encoding="utf-8")); sys.path[:0] = [J["pkg"], J["here"]]
 import FreeCAD, Part, cfg, plan as P, geom as G, project_views as PV
+import sys, json, hashlib, math      # FreeCAD 26.3 匯入時會清掉主程式先匯入的名稱，所以再匯入一次
 V = FreeCAD.Vector; AX = [V(1, 0, 0), V(0, 1, 0), V(0, 0, 1)]
 r4 = lambda x: round(x, 4)+0.0
 

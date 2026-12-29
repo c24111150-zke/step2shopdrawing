@@ -9,6 +9,7 @@ import os, sys, json, math
 if hasattr(sys.stdout, "reconfigure"): sys.stdout.reconfigure(encoding="utf-8")
 sys.path.append(os.path.dirname(sys.executable))
 import FreeCAD, Part, TechDraw
+import os, sys, json, math      # FreeCAD 26.3 匯入時會清掉主程式先匯入的名稱，所以再匯入一次
 V = FreeCAD.Vector
 vec = lambda t: V(*[float(a) for a in t.split(",")])
 
