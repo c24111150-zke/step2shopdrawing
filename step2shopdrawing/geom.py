@@ -118,6 +118,7 @@ def analyze(sh):
     lx = max(range(3), key=lambda i: size[i]); ends = [q for q, m in pl if abs(abs(m[lx])-1) < 1e-6]
     if ends:
         A = sum(q.Area for q in ends)/2; e0 = max(ends, key=lambda q: q.Area)
+        if len(e0.Wires) > 1: ends = [q for q in ends if min(abs(q.Vertexes[0].Point[lx]-c) for c in ((bb.XMin, bb.YMin, bb.ZMin)[lx], (bb.XMax, bb.YMax, bb.ZMax)[lx])) < EPS]      # 管子開了方孔，孔的側面不是端面
         if e0.Area*size[lx] >= sh.Volume*.999 and e0.Area*size[lx] < sh.Volume*1.12 and len([1 for q in ends]) == 2 and (len(e0.Wires) > 1 or not is_bent(sh, pl, t)):      # 端面中間是空的＝管，不會是折板
            
             R.update(kind='profile', axis=lx, section=e0, t=rnd(t) if t else None); return R

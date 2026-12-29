@@ -16,7 +16,7 @@ def ready(t): return [n for n in NO if line(t, n) == "可以送加工"]
 NO = ["TRY-02", "TRY-04", "TRY-06"]; T = {n: f"{W}/{n}/{n}.toml" for n in NO}; D = {n: f"{W}/{n}/{n}_draw.py" for n in NO}
 for n in NO: shutil.copytree(f"{H}/../examples/drafting/{n}", f"{W}/{n}", ignore=shutil.ignore_patterns("_work", "out", "step2shopdrawing.toml"))
 REQ = W+"/需求.md"; wr(REQ, "".join(rd(f"{W}/{n}/需求.md") for n in NO)); [os.remove(f"{W}/{n}/需求.md") for n in NO]; shutil.copy(H+"/../examples/drafting/TRY-05/step2shopdrawing.toml", W); draw = rd(D["TRY-04"]); os.remove(D["TRY-04"])
-rc, t = batch(); ok("規格沒齊：一次列完，不出圖、不派人", rc == 1 and all("規格缺" in line(t, n) for n in NO) and "問使用者，一次問完" in t and "孔位公差" in t and "派" not in t.split("接下來")[1] and not glob.glob(W+"/*/out"), t)
+rc, t = batch(); ok("規格沒齊：一次列完，不出圖、不派人", rc == 1 and all("規格缺" in line(t, n) for n in NO) and "問使用者，一次問完" in t and "孔位公差" in t and t.count("回答照原話寫進需求檔") == 1 and "派" not in t.split("接下來")[1] and not glob.glob(W+"/*/out"), t)
 
 import spec      # 測試用的規格：缺什麼補什麼，配合給寬
 VAL = {"孔位公差": ("孔位公差", "±0.3"), "表面處理": ("表面處理", "不處理"), "折彎內 R": ("折彎內R", "2"), "折彎角公差": ("折彎角公差", "±1°")}
@@ -76,4 +76,14 @@ edit(D["TRY-04"], "D.finish(); print(1)", "D.finish(); boom"); rc, t = batch(); 
 edit(D["TRY-04"], "D.finish(); boom", "D.finish()"); wr(D["TRY-04"], "raise SystemExit('★ FreeCAD 沒有產生結果：測試')\n"+rd(D["TRY-04"])); rc, t = batch(); rc, t2 = batch(); ok("FreeCAD 沒跑起來：告訴使用者，不派人重畫", all("FreeCAD 沒跑起來" in line(x, "TRY-04") and "派一位新代理畫" not in x for x in (t, t2)) and rc == 1, t+t2)
 rc, t = batch("TRY-02", "沒有.toml"); ok("檔案不存在：回傳 2", rc == 2 and "找不到設定檔" in t, t)
 P = [subprocess.Popen([sys.executable, "-m", "step2shopdrawing.drafting", "batch", *NO], cwd=W, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=E) for _ in "ab"]; X = [p.communicate()[0].decode("utf-8", "replace") for p in P]; ok("同時跑兩個：不會互相蓋進度", sorted(p.returncode for p in P) in ([1, 1], [1, 2]) and not any("Traceback" in x for x in X) and json.load(open(W+"/_work/批次/進度.json", encoding="utf-8")), X)
+# 多件一起：甲件在試讀時，乙件規格才補齊。正在讀的試讀單不能變；要重讀時乙件就一起讀，不另外多派一輪
+Q = W+"/晚到"; os.makedirs(Q); shutil.copy(W+"/step2shopdrawing.toml", Q); A2 = {n: f"{Q}/{n}/{n}.toml" for n in ("TRY-02", "TRY-06")}; REQ2 = Q+"/需求.md"
+for n in A2: shutil.copytree(f"{W}/{n}", f"{Q}/{n}", ignore=shutil.ignore_patterns("_work", "out", "*_draw.py"))
+wr(REQ2, rd(REQ)); full = rd(A2["TRY-02"]); wr(A2["TRY-02"], re.sub(r'\n\["孔位公差"\]\n(?:(?!\[).*\n?)*', "\n", full)); assert rd(A2["TRY-02"]) != full
+S = Q+"/_work/試讀"; late = lambda: batch(*A2.values()); mine = lambda: set(forms(rd(S+"/試讀單.md"))[-1]["回答"]); rc, t = late(); one = mine(); ok("缺規格的先不讀，齊的先讀", "規格缺" in line(t, "TRY-02") and line(t, "TRY-06") == "註記等試讀" and one and all(q.startswith("TRY-06") for q in one), t)
+wr(A2["TRY-02"], full); rc, t = late(); ok("讀到一半才補齊的：不動正在讀的試讀單", line(t, "TRY-02") == "註記等這一批讀完" and mine() == one, t)
+read("甲"); read("乙"); late(); q = forms(cli("step2shopdrawing.drafting", "notes", A2["TRY-06"])[1])[-1]; q["回答"] = {k: {"甲": "不對", "乙": "對", "提問": "沒有", "理由": "左右量錯邊了"} for k in q["回答"]}; wr(W+"/核對.json", json.dumps(q, ensure_ascii=False)); cli("step2shopdrawing.drafting", "notes", A2["TRY-06"], "--save", "核對.json"); s = rd(A2["TRY-06"]); t = late()[1]; assert "改寫沒過的註記" in t, t
+N2 = [n["文"] for n in __import__("tomllib").loads(s)["註記"]]+[__import__("tomllib").loads(s)["孔位公差"]["值"]]; s2 = s
+for w in N2: s2 = s2.replace(f'= "{w}"', f'= "{w}，左右上下都算"')
+wr(A2["TRY-06"], s2); rc, t = late(); ok("改寫後要重讀：晚到的那件一起讀，只派一輪", line(t, "TRY-02") == line(t, "TRY-06") == "註記等試讀" and {q[:6] for q in mine()} == {"TRY-02", "TRY-06"} and t.count("派兩位") == 1, t)
 print("全部通過" if not bad else "沒過："+"、".join(bad)); shutil.rmtree(W, ignore_errors=True) if not bad else print("檔案留在", W); sys.exit(bool(bad))

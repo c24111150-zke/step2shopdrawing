@@ -244,10 +244,12 @@ class View:
         k, i, g = s._axis(ax); [s._node(k, z) for z in (a, b)]; B = s.box; c = s._v.to((g*(a+b)/2, 0) if k == 0 else (0, g*(a+b)/2))[k]; sh = s._D._sh; w = f"{('左右', '上下')[k]}缺口之間的中線"; q = None if at is None else s._v.to((0, s._ax[1][1]*at) if k == 0 else (s._ax[0][1]*at, 0))[1-k]
         sh.line((c, B[1]-over[0]) if k == 0 else (B[0]-over[0], c), (c, B[3]+over[1]) if k == 0 else (B[2]+over[1], c), "中心線"); sh.text(w, ((c+1.5, B[3]+over[1]-H/2) if k == 0 else (B[2]+over[1]+1.5, c)) if q is None else (c+1.5, q) if k == 0 else (q, c-1.8-H/2), H, "l"); sh.full.append(f"{w}　出處：程式照圖上 {num(min(a, b))} 和 {num(max(a, b))} 兩個邊的正中間畫的"); return s
     def share(s, p, q):
-        """兩個孔在同一條水平或垂直線上：畫一條共同的中心線，表示同高，標其中一個就好"""
-        a, b = [s._find(z, ("hole", "dhole", "slot"))[1] for z in (p, q)]; k = next((k for k in (0, 1) if abs(a[1-k]-b[1-k]) < EPS and abs(a[k]-b[k]) > EPS), None)
+        """兩個孔（或開口）在同一條水平或垂直線上：畫一條共同的中心線，表示同高，標其中一個就好。方孔要先 .center()"""
+        a, b = [s._find(z, ("hole", "dhole", "slot", "rect"))[1] for z in (p, q)]; k = next((k for k in (0, 1) if abs(a[1-k]-b[1-k]) < EPS and abs(a[k]-b[k]) > EPS), None)
         if k is None: raise Bad(f"{p} 和 {q} 不在同一條水平或垂直線上")
-        a, b = sorted((a, b), key=lambda c: c[k]); m, n = [next(m for z, m in s._marks if math.dist(z, c) < EPS)[k]/s.s for c in (a, b)]; f = lambda c, d: s._v.to((c[0]+d, c[1]) if k == 0 else (c[0], c[1]+d)); s._D._sh.line(f(a, m), f(b, -n), "中心線"); return s
+        a, b = sorted((a, b), key=lambda c: c[k]); W = [next((m for z, m in s._marks if math.dist(z, c) < EPS), None) for c in (a, b)]
+        if None in W: raise Bad(f"{p} 或 {q} 還沒有中心線，前面先寫 .center()")
+        m, n = [w[k]/s.s for w in W]; f = lambda c, d: s._v.to((c[0]+d, c[1]) if k == 0 else (c[0], c[1]+d)); s._D._sh.line(f(a, m), f(b, -n), "中心線"); return s
     # ── 尺寸 ──
     def _node(s, k, want):
         """want 附近有沒有真的邊或圓心；回傳 (精確座標, 是不是圓心, [可以拉延伸線的東西])"""
@@ -330,7 +332,8 @@ class View:
             if not any(sp["寫在"] in n["文"] for n in [*D._C.get("註記", []), {"文": str(D._C["_val"]("孔位公差") or "")}]): raise Bad(f"[[特別公差]] {num(d)} 說寫在註記「{sp['寫在']}」，註記裡沒有這幾個字")
             D._used.add(id(sp))
         elif sp: up, lo = sorted((float(sp["上"]), float(sp["下"])), reverse=True); D._used.add(id(sp)); text += " "+tol_text(up, lo); tl = ("", tol_text(up, lo), up, lo)
-        L = M["bbox"][i]; ctr = (ca or cb) and all(c or min(abs(abs(z)), abs(L-abs(z))) < .01 for c, z in ((ca, A), (cb, B)))
+        L = M["bbox"][i]; at = s._line_at(k, side, level, inside); near = lambda z, N: min(N, key=lambda n: abs(at-s._origin(k, z, [n], at)[0]))[1] == "心"      # 孔心剛好和別的邊同高時，看延伸線拉到哪一個
+        E2 = [(ca or near(A, La), A), (cb or near(B, Lb), B)]; ctr = any(c for c, _ in E2) and all(c or min(abs(abs(z)), abs(L-abs(z))) < .01 for c, z in E2)
         if every and s._cut is not None:
             if not M["wall"] or abs(d-M["wall"]) > .006: raise Bad("剖面裡只有管壁厚可以加 every")
             text = "4× "+text; P = []
@@ -354,7 +357,7 @@ class View:
             if edge == "n":
                 E_ = [b_ for f, _, b_ in s._feats() if f["t"] in ("rect", "contour")]; m = sum(tuple(f["key"]) in K and any(b_[1-k] < q[1-k] < b_[3-k] and min(abs(b_[k]-q[k]-d), abs(q[k]-b_[k+2]-d)) < .006 for b_ in E_) for q, f in O) or sum(tuple(f["key"]) in K and abs(q[k]-abs(h)) < EPS for q, f in O)
                 text = f"{m}× {text}"
-        shown = f"({text})" if ref else text; s._put(k, A, B, La, Lb, s._line_at(k, side, level, inside), shown, out, slide)
+        shown = f"({text})" if ref else text; s._put(k, A, B, La, Lb, at, shown, out, slide)
         if ref and every and s._cut is None and u < .01 and m == 2: D._sides.append((i, v))      # 兩側缺口一樣大，寫在圖上的參考尺寸，給 finish.centred 用
         if ref: x0, x1 = sorted((g*A, g*B)); D._refs.append((shown, f"由 STEP 量出：{AXN[i]} {num(x0, 3)}（{s._what(k, x0)}）到 {AXN[i]} {num(x1, 3)}（{s._what(k, x1)}），標在「{s.name}」"))
         if ref and wall: D.R.append(dict(t="thick", val=round(d, 2), text=shown))

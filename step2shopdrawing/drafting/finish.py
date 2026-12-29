@@ -272,8 +272,9 @@ def arcs(D, R):
             if j and p["feat"][j-1]["t"] not in ("rect", "contour"): continue
             for g in lp:
                 if g["k"] == "arc":
+                    F = p["feat"][j-1] if j else {}; box = F.get("t") == "rect" and any(r["t"] == "size" and tuple(r["key"]) == tuple(F["key"]) for r in R["rec"])      # 大小寫了「40×25 R2」，中心有標就算得出來
                     for k in (0, 1):
-                        if not any(has(p["ax"][k], g["c"][k]+q*g["r"]) for q in (0, 1, -1)): bad.append(f"R{num(g['r'])} 的圓弧（圓心 {num(g['c'][0])}, {num(g['c'][1])}）{'XYZ'[p['ax'][k]]} 方向漏標或標錯")
+                        if not any(has(p["ax"][k], g["c"][k]+q*g["r"]) for q in (0, 1, -1)) and not (box and has(p["ax"][k], (F["u"], F["v"])[k])): bad.append(f"R{num(g['r'])} 的圓弧（圓心 {num(g['c'][0])}, {num(g['c'][1])}）{'XYZ'[p['ax'][k]]} 方向漏標或標錯")
     L = [r for r in R["rec"] if r["t"] == "lin"]      # 每片板的孔都要在看得到它的視圖標位置
     for j, p in enumerate(D._M["panels"]):
         for f in p["feat"]:
@@ -315,7 +316,7 @@ def measured(D):
             if abs(w-d) > .02: bad.append(f"「{t}」量到 {d:.3f}")
     return bad
 def layout(D, pdf):
-    r = subprocess.run([sys.executable, HERE+"/check_layout.py", pdf, "--loose", f"{D.w-190},10,{D.w-10},69.5,0.3"], capture_output=True, encoding="utf-8", env={**os.environ, "PYTHONIOENCODING": "utf-8"}); return [] if r.returncode == 0 else [q for q in (r.stdout+r.stderr).split("\n")[1:] if q.strip()]
+    r = subprocess.run([sys.executable, HERE+"/check_layout.py", pdf, "--loose", f"{D.w-190},10,{D.w-10},69.5,0.3"], capture_output=True, encoding="utf-8", env={**os.environ, "PYTHONIOENCODING": "utf-8"}); m = re.search(r"問題 (\d+) 處", r.stdout or ""); D._spots = int(m[1]) if m else 0; return [] if r.returncode == 0 else [q for q in (r.stdout+r.stderr).split("\n")[1:] if q.strip()]
 def cross_dims(D):
     """提醒，不擋：兩條尺寸線相交（ISO 129-1:2004 第 5.2 節要避免）"""
     bad = []
@@ -355,10 +356,13 @@ def more(D, fn):
     if D._punch: g = D._C["沖孔"]; L += ["", "## 沖孔示意", "", f"- 圖上寫「{'」「'.join(D._punch['text'])}」　出處：{g['出處']}", *([f"- 沖孔範圍寫「{g['範圍']['值']}」　出處：{g['範圍']['出處']}"] if g.get("範圍") else []), f"- {D._punch['more']}：孔排的方向和起始位置沒有資料，示意圖只交代孔徑、孔距和角度。這些小孔不在 STEP 裡，也不算進孔數、照圖重建和 1:1 DXF。"]
     if D._refs: L += ["", "## 參考尺寸", "", *dict.fromkeys(f"- {t}　出處：{w}。" for t, w in D._refs)]
     open(fn, "a", encoding="utf-8").write("\n".join(L)+"\n")
+    if any(q.get("孔距") for q in D._C.get("特別公差", [])):
+        t = open(fn, encoding="utf-8").read()
+        for q in D._C["特別公差"]:
+            if q.get("孔距"): t = t.replace(f"- 特別公差：尺寸 {q['尺寸']}，上 {q['上']}，下 {q['下']}，孔距 True", f"- 孔距公差：{num(q['尺寸'])} ±{num(q['上'])}")
+        open(fn, "w", encoding="utf-8").write(t)
     if g := D._C.get("特別公差的依據"):      # 特別公差為什麼要這麼嚴，寫在公差檢查前面
         t = open(fn, encoding="utf-8").read()
-        for q in D._C.get("特別公差", []):
-            if q.get("孔距"): t = t.replace(f"- 特別公差：尺寸 {q['尺寸']}，上 {q['上']}，下 {q['下']}，孔距 True", f"- 孔距公差：{num(q['尺寸'])} ±{num(q['上'])}")
         k = next(k for k in ("## 公差檢查", "## 待確認的值", "## 圖上尺寸") if "\n"+k in t); t = t.replace("\n"+k, "\n## 特別公差的依據\n\n"+g["文"].strip()+"\n\n"+k, 1); open(fn, "w", encoding="utf-8").write(t)
 def png(pdf, fn, w): pymupdf.open(pdf)[0].get_pixmap(dpi=200 if w < 500 else 150).save(fn)
 def fold_dxf(D, R, fn, pdf):
@@ -394,7 +398,7 @@ def run(D, out=None):
     J["照圖重建零件"], worst = rebuilt(D, R); J["尺寸量測"] = measured(D); J["圖框內"] = frame(D); J["型材"] = stocked(D); J["鏡像件"] = pair(D); J["相同組數"] = groups(D); J["沖孔示意"] = punch(D, pdf); check.cfg.cite(str(((C.get("沖孔") or {}).get("範圍") or {}).get("出處", "")), C["_err"], C["_root"]); J["孔代號"] = codes(D, R, letters(pdf)); J["輪廓"] = outline(D, pdf); J["字"] = words(D, pdf); J["版面"] = layout(D, pdf); J["標題欄"] = check.titles(R, {}); J["對話文字"] = check.talk(R)
     if D._M["kind"] == "bent": J["折彎"] = folds(D, D.R)+inner(C, D._M)
     if D._M["kind"] == "bent" and not any(v.iso for v in D.V): J["視圖"] = ["折板要放一個立體圖（iso），才不會折反"]
-    near = pathlib.Path(dr, "碰到.txt"); again = near.exists() and near.read_text(encoding="utf-8") == D.paper; few = not J["圖框內"] and 0 < len(J["版面"]) < 3 and not again      # 只碰到一兩處，先讓人移開；同一張紙第二次還沒過才算放不下
+    near = pathlib.Path(dr, "碰到.txt"); again = near.exists() and near.read_text(encoding="utf-8") == D.paper; few = not J["圖框內"] and J["版面"] and 0 < D._spots < 3 and not again      # 只碰到一兩處，先讓人移開；同一張紙第二次還沒過才算放不下
     if few: near.write_text(D.paper, encoding="utf-8")
     elif J["版面"] or J["圖框內"]: pathlib.Path(dr, "放不下.txt").write_text(D.paper, encoding="utf-8")      # 下次自動換大一號的紙，見 hybrid.bigger
     ok = not any(J.values()); must = [q["項目"] for q in C["待確認"] if q.get("擋加工")]

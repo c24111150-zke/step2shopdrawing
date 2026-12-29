@@ -79,7 +79,7 @@ def write_stock(D, R, fn, num):
 def write(D, R, fn, num):
     """寫 DXF。回傳 (每一面放在哪裡, 來源檔要寫的說明)"""
     d = ezdxf.new("R2010", setup=True); d.units = units.MM; m = d.modelspace(); d.layers.add(LAYER, color=7); d.layers.add("TEXT", color=3); d.styles.add("ZH", font=os.path.basename(K.FONT)); y = 0.; PL = []; TH = high(D)
-    sp = [r for r in R["rec"] if r["t"] == "lin" and r.get("tol")]; at = dict(layer=LAYER); C = D._C
+    sp = [r for r in R["rec"] if r["t"] == "lin" and r.get("tol") and abs(r["tol"][2]+r["tol"][3]) > 1e-9]; at = dict(layer=LAYER); C = D._C
     for p in D._M["panels"]:
         a, b, v, say = pose(D, p); T = turn(p, a, b); G = grow(D, p)
         def mid(q, outer):      # 有上下差的缺口畫在公差中間

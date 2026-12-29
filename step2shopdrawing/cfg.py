@@ -54,6 +54,7 @@ def load(path):
         if val(k) in (None, ''): c[k] = {'值': '', '出處': ''}
     if '孔位公差' not in c: [q.update(擋加工=True) for q in wait if '孔位' in q.get('項目', '')]      # 自己寫成不擋加工也不行
     if '孔位公差' not in c and not any('孔位' in q.get('項目', '') for q in wait): wait.append({'項目': '孔位公差', '說明': '設定檔沒有寫孔位公差，一般公差也不管孔位，圖上沒標', '擋加工': True})
+    if re.search('之間|孔到', v := str(val('孔位公差') or '')) and not re.search('邊|緣|端|中線|外形|輪廓', v): wait.append({'項目': '孔到板邊的公差', '說明': f'孔位公差寫「{v}」，沒說孔到板邊（或端面）差多少可以，一般公差也不管', '擋加工': True})
     m = str(val('材料') or ''); say = lambda *K: any(k in t for k in K for t in [q.get('項目', '') for q in wait]+[n.get('文', '') for n in c.get('註記', [])]); add = lambda k, t: wait.append({'項目': k, '說明': t, '擋加工': True})
     must = lambda k: [q.update(擋加工=True) for q in wait if re.search(k, q.get('項目', ''))]      # 沒填值又自己寫成不擋加工，也不行
     if '表面處理' not in c: must('表面|鍍|塗|漆|陽極' if METAL.search(m) else '表面處理')

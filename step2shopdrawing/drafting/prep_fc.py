@@ -110,9 +110,14 @@ def model(C):
                 if abs(m.dot(f.Surface.Axis)) > .9999 and any(abs(p.Point.dot(m)-q.Vertexes[0].Point.dot(m)) < 1e-4 for p in f.Vertexes): best.setdefault(tuple(round(z) for z in m), []).append(q)
         if len({G.axis_name(V(*k))[0] for k in best}) > 1: raise P.Fail("型材有兩個方向的孔，檢查程式不支援")
         if not best: raise P.Fail("型材只裁長、沒有孔，不用出圖")
-        n = V(*max(best, key=lambda k: len(best[k]))); f = max((q for q, m in G.planes(sh) if m.dot(n) > .9999), key=lambda q: q.Area); R["n"] = n; pan = [panel(f, n, R, C)]
+        def outer(m): D = [(q.Vertexes[0].Point.dot(m), q) for q, z in G.planes(sh) if z.dot(m) > .9999]; h = max([d for d, _ in D], default=0); return [q for d, q in D if h-d < 1e-3]      # 那個方向最外面的平面，不算管子裡面的
+        def holes(m): o = [i for i in range(3) if i != G.axis_name(m)[0]]; return [(l.cu, l.cv, l.w, l.h) for q in outer(m) for l in (G.Loop(w, lambda z: tuple(z[i] for i in o)) for w in q.Wires if not w.isSame(q.OuterWire))]
+        n = V(*max(best, key=lambda k: (len(holes(V(*k))), len(best[k])))); back = holes(n*-1); f = max((q for q, m in G.planes(sh) if m.dot(n) > .9999), key=lambda q: q.Area); R["n"] = n; pan = [panel(f, n, R, C)]
         far = min(p.Point.dot(n) for p in sh.Vertexes); deep = [g.Surface for g in cy if abs(abs(g.Surface.Axis.dot(n))-1) < 1e-4 and any(abs(p.Point.dot(n)-far) < 1e-3 for p in g.Vertexes)]
-        for q in pan[0]["feat"]: q["one"] = q["t"] == "hole" and not any(abs(c.Radius*2-q["d"]) < 1e-3 and math.dist([c.Center[i] for i in pan[0]["ax"]], (q["u"], q["v"])) < 1e-3 for c in deep)
+        pos = lambda q: ((q["box"][0]+q["box"][2])/2, (q["box"][1]+q["box"][3])/2, q["box"][2]-q["box"][0], q["box"][3]-q["box"][1]); same_ = lambda a, b: max(abs(x-y) for x, y in zip(a, b)) < .02
+        if any(not any(same_(b, pos(q)) for q in pan[0]["feat"]) for b in back): raise P.Fail("兩面管壁都有對方沒有的孔，只看一面會漏掉，檢查程式不支援")
+        if any(holes(m) for i in range(3) if i not in (R["axis"], pan[0]["axis"]) for m in (AX[i], AX[i]*-1)): raise P.Fail("型材有兩個方向的孔，檢查程式不支援")
+        for q in pan[0]["feat"]: q["one"] = not any(same_(b, pos(q)) for b in back) if q["t"] != "hole" else not any(abs(c.Radius*2-q["d"]) < 1e-3 and math.dist([c.Center[i] for i in pan[0]["ax"]], (q["u"], q["v"])) < 1e-3 for c in deep)
         if not C.get("型材", {}).get("斷面") and len(S) == 1:
             wall = P.tube_wall(R["section"])
             if not wall and not C["_stock"]: raise P.Fail("型材斷面不是等壁厚的方管，尺寸標不全。買現成型材就在設定檔寫 [型材] 和型號出處")
