@@ -12,11 +12,15 @@ def line(t, no): return next((x.split("：", 1)[1] for x in t.splitlines() if re
 def forms(t): return [json.loads(x) for x in re.findall(r'^\{\n.*?^\}', t, re.M | re.S)]
 def stamp(no): return os.path.getmtime(f"{W}/{no}/out/{no}/{no}.pdf")
 def ready(t): return [n for n in NO if line(t, n) == "可以送加工"]
+# 派代理用的定義檔：外掛從 agents/ 讀。漏寫 tools 就會帶上全部工具，等於沒省；沒有 Bash 就跑不了指令
+import batch as B
+def agent(f): m = re.match(r"---\n(.*?)\n---\n\s*\S", rd(f), re.S); return dict(x.split(": ", 1) for x in m[1].splitlines()) if m else {}
+A = agent(H+"/../agents/shop-drafter.md"); ok("精簡代理：名稱和提示相同，只帶讀、寫、改檔和 Bash", A.get("name") == "shop-drafter" and A.get("description") and sorted(A.get("tools", "").split(", ")) == ["Bash", "Edit", "Read", "Write"] and f"用 {A['name']}（" in B.AGENT and f"{json.loads(rd(H+'/../.claude-plugin/plugin.json'))['name']}:{A['name']}" in B.AGENT and "general-purpose" in B.AGENT, A)
 # 三件放同一個專案：平板兩件、折板一件
 NO = ["TRY-02", "TRY-04", "TRY-06"]; T = {n: f"{W}/{n}/{n}.toml" for n in NO}; D = {n: f"{W}/{n}/{n}_draw.py" for n in NO}
 for n in NO: shutil.copytree(f"{H}/../examples/drafting/{n}", f"{W}/{n}", ignore=shutil.ignore_patterns("_work", "out", "step2shopdrawing.toml"))
 REQ = W+"/需求.md"; wr(REQ, "".join(rd(f"{W}/{n}/需求.md") for n in NO)); [os.remove(f"{W}/{n}/需求.md") for n in NO]; shutil.copy(H+"/../examples/drafting/TRY-05/step2shopdrawing.toml", W); draw = rd(D["TRY-04"]); os.remove(D["TRY-04"])
-rc, t = batch(); ok("規格沒齊：一次列完，不出圖、不派人", rc == 1 and all("規格缺" in line(t, n) for n in NO) and "問使用者，一次問完" in t and "孔位公差" in t and "派" not in t.split("接下來")[1] and not glob.glob(W+"/*/out"), t)
+rc, t = batch(); ok("規格沒齊：一次列完，不出圖、不派人", rc == 1 and all("規格缺" in line(t, n) for n in NO) and "問使用者，一次問完" in t and "孔位公差" in t and B.AGENT not in t and "派" not in t.split("接下來")[1] and not glob.glob(W+"/*/out"), t)
 
 import spec      # 測試用的規格：缺什麼補什麼，配合給寬
 VAL = {"孔位公差": ("孔位公差", "±0.3"), "表面處理": ("表面處理", "不處理"), "折彎內 R": ("折彎內R", "2"), "折彎角公差": ("折彎角公差", "±1°")}
@@ -38,14 +42,14 @@ edit(T["TRY-02"], '["折彎內R"]\n"值" = "2"', '["折彎內R"]\n"值" = "3"');
 shutil.rmtree(W+"/_work")      # 從頭開始，三件一批
 
 # 註記試讀：試讀單 → 兩位 → 核對
-rc, t = batch(); S = f"{W}/_work/試讀"; ok("規格齊了：一次派兩位試讀，還不出圖", rc == 1 and "派兩位沒看過專案" in t and all(line(t, n) == "註記等試讀" for n in NO) and not glob.glob(W+"/*/out") and "問使用者" not in t, t)
+rc, t = batch(); S = f"{W}/_work/試讀"; ok("規格齊了：一次派兩位試讀，還不出圖", rc == 1 and "派兩位沒看過專案" in t and all(line(t, n) == "註記等試讀" for n in NO) and not glob.glob(W+"/*/out") and "問使用者" not in t and t.count(B.AGENT) == 1, t)
 def read(who, wrong=()):
     q = forms(rd(S+"/試讀單.md"))[-1]; q["回答"] = {k: {"意思": f"師傅{who}看懂的意思", "停": "沒有"} for k in q["回答"]}; wr(f"{S}/讀_{who}.json", json.dumps(q, ensure_ascii=False))
 read("甲"); read("乙"); rc, t = batch(); ok("兩位寫好：派一位核對", "派一位沒參與製作的新代理核對試讀" in t and "派兩位" not in t and line(t, "TRY-02") == "註記等核對", t)
 def checked(bad_=()):
     q = forms(cli("step2shopdrawing.drafting", "notes", *re.findall(r'notes ("[^\n]+")，', batch()[1])[0].strip('"').split('" "'))[1])[-1]; q["回答"] = {k: {"甲": "不對" if k in bad_ else "對", "乙": "對", "提問": "沒有", "理由": "左右量錯邊了" if k in bad_ else "意思和出處相同"} for k in q["回答"]}; wr(W+"/核對.json", json.dumps(q, ensure_ascii=False)); r = cli("step2shopdrawing.drafting", "notes", *[T[n] for n in NO], "--save", "核對.json"); assert "沒存" not in r[1] and "讀過" in r[1], r
 checked(["TRY-06-2"]); rc, t = batch(); ok("一句讀錯：要改寫，說原因；讀過的兩件先往下做", "改寫沒過的註記" in t and "量錯邊" in t and line(t, "TRY-06") == "註記要改寫" and line(t, "TRY-04") == "等人畫" and "審查" in line(t, "TRY-02"), t)
-ok("還沒畫的：派人畫，附零件資料；已經有腳本的直接出圖", "每張圖派一位新代理畫" in t and os.path.exists(f"{W}/_work/批次/TRY-04_零件.txt") and "Ø5.5" in rd(f"{W}/_work/批次/TRY-04_零件.txt") and os.path.exists(f"{W}/TRY-02/out/TRY-02/TRY-02.pdf"), t)
+ok("還沒畫的：派人畫，附零件資料；已經有腳本的直接出圖", "每張圖派一位新代理畫" in t and os.path.exists(f"{W}/_work/批次/TRY-04_零件.txt") and "先讀【說明】" in t and " skill 畫" not in t and "Ø5.5" in rd(f"{W}/_work/批次/TRY-04_零件.txt") and os.path.exists(f"{W}/TRY-02/out/TRY-02/TRY-02.pdf"), t)
 for f in (T["TRY-06"], REQ): t = rd(f); wr(f, t.replace("孔到左右缺口之間的中線、上下缺口之間的中線", "孔到左右缺口中間、上下缺口中間的線"))
 wr(D["TRY-04"], "raise SystemExit('測試：腳本當掉')\n# f.dim(\nD = None\nD.dim('X')\n"); m = stamp("TRY-02"); rc, t = batch(); ok("改寫後：只讀改過的那句", "派兩位沒看過專案" in t and line(t, "TRY-06") == "註記等試讀" and rd(S+"/試讀單.md").count("★") <= 3 and list(forms(rd(S+"/試讀單.md"))[-1]["回答"]) == ["TRY-06-2"] and t.count("是舊的試讀單") == 2 and "格式不對" not in t, t)
 ok("腳本當掉：說原因，附錯誤檔，派人畫", "圖沒過" in line(t, "TRY-04") and "腳本當掉" in t and "上次的錯誤" in t and rc == 1, t); ok("沒變的圖不重畫", stamp("TRY-02") == m)
@@ -57,7 +61,7 @@ def review(n, *skip, **no):
     """照批次印的指令審一張；no 裡的題目填不通過"""
     o = f"{W}/{n}/out"; q = forms(cli("step2shopdrawing", "review", n, "--out", o)[1])[-1]; [v.update(結果="不通過" if k in no else "通過", 理由=no.get(k, "測試程式填的答案 "+k)) for k, v in q["回答"].items()]; wr(W+"/a.json", json.dumps(q, ensure_ascii=False)); r = cli("step2shopdrawing", "review", "--save", "a.json", "--out", o); assert r[0] == 0, r; return q["部分"]
 review("TRY-02"); rc, t = batch(); ok("只審完第一部分：還要審第二部分", line(t, "TRY-02") == "等審查第二部分", t)
-review("TRY-02"); [review(n) for n in ("TRY-04", "TRY-06") for _ in "一二"]; M = {n: stamp(n) for n in NO}; t0 = time.time(); rc, t = batch(); ok("全部審過：可以送加工，回傳 0，只印放行指令、不自己放行", rc == 0 and ready(t) == NO and "release TRY-02" in t and not glob.glob(W+"/**/送加工", recursive=True), t)
+review("TRY-02"); [review(n) for n in ("TRY-04", "TRY-06") for _ in "一二"]; M = {n: stamp(n) for n in NO}; t0 = time.time(); rc, t = batch(); ok("全部審過：可以送加工，回傳 0，只印放行指令、不自己放行", rc == 0 and ready(t) == NO and "release TRY-02" in t and B.AGENT not in t and not glob.glob(W+"/**/送加工", recursive=True), t)
 ok(f"再跑一次不重畫（{time.time()-t0:.0f} 秒）", M == {n: stamp(n) for n in NO}); lines = len(t.splitlines())
 ok(f"全部做完時印得少（{lines} 行）", lines <= 12, t)
 
