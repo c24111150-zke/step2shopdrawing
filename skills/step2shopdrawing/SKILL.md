@@ -1,9 +1,10 @@
 ---
 name: step2shopdrawing
-description: 把單一零件的 STEP 檔出成加工圖（PDF、DXF）並自動檢查。使用者說「把 STEP 出工程圖」「畫加工圖」「出三視圖」「要送加工的圖」、STEP to drawing 時使用。支援平板、直角折板、有孔的定長型材。不適用：解釋用的示意圖、車削件、3D 列印。
+description: 把單一零件的 STEP 檔出成加工圖（PDF、DXF）並自動檢查。使用者說「把 STEP 出工程圖」「畫加工圖」「出三視圖」「要送加工的圖」、STEP to drawing 時使用。支援平板、直角折板、有孔的定長型材。重視圖面好不好讀時，改用 ai-drafting。不適用：解釋用的示意圖、車削件、3D 列印。
 ---
 
 # step2shopdrawing
+這是全自動版，排版也由程式決定。想要接近人畫的圖，改用同一套件的 `ai-drafting` skill。
 出圖和檢查由程式做。你負責找有依據的值、看圖、安排審查。只在 Windows 測過。
 
 ## 1. 確認環境

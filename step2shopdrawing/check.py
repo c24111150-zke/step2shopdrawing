@@ -219,9 +219,10 @@ def auto(R, C):
 # ───────────── 4. 附帶檔案 ─────────────
 def dxf(R, fn):
     """1:1 外形。平板可直接切割；折板是成品視圖，不是展開圖"""
-    d = ezdxf.new('R2010', setup=True); d.units = units.MM; m = d.modelspace(); d.layers.add('CUT', color=7); d.layers.add('TEXT', color=3); y0 = 0; n = Counter(); note = []
+    d = ezdxf.new('R2010', setup=True); d.units = units.MM; m = d.modelspace(); LY = '成品外形' if R['kind'] == 'bent' else 'CUT'; d.layers.add(LY, color=7); d.layers.add('TEXT', color=3); y0 = 0; n = Counter(); note = []
     sp = [r for r in R['rec'] if r['t'] == 'lin' and r.get('tol')]
-    for f in R['faces']:
+    for nf, f in enumerate(R['faces']):
+        if nf: y0 -= f['h']+40      # 往下排，先讓出這一面自己的高度，才不會疊到上一面
         def mv(p, outer):
             q = list(p)
             for r in sp if outer else []:
@@ -235,14 +236,13 @@ def dxf(R, fn):
             return (q[0], q[1]+y0)
         for j, lp in enumerate(f['loops']):
             for g in lp:
-                if g['k'] == 'line': m.add_line(mv(g['a'], j == 0), mv(g['b'], j == 0), dxfattribs={'layer': 'CUT'})
-                elif g['k'] == 'arc' and g['ang'] > 6.28: m.add_circle(mv(g['c'], False), g['r'], dxfattribs={'layer': 'CUT'}); n['circle'] += 1
+                if g['k'] == 'line': m.add_line(mv(g['a'], j == 0), mv(g['b'], j == 0), dxfattribs={'layer': LY})
+                elif g['k'] == 'arc' and g['ang'] > 6.28: m.add_circle(mv(g['c'], False), g['r'], dxfattribs={'layer': LY}); n['circle'] += 1
                 elif g['k'] == 'arc':
                     c = g['c']; an = lambda p: math.degrees(math.atan2(p[1]-c[1], p[0]-c[0])); a, b, mm = an(g['a']), an(g['b']), an(g['m'])
                     if (mm-a) % 360 > (b-a) % 360: a, b = b, a
-                    m.add_arc(mv(c, False), g['r'], a, b, dxfattribs={'layer': 'CUT'})
-        if len(R['faces']) > 1 or R['kind'] == 'bent': m.add_text(f'{R["no"]} {f["view"]} 成品視圖，非展開圖', height=5, dxfattribs={'layer': 'TEXT'}).set_placement((0, y0-12))
-        y0 -= f['h']+40
+                    m.add_arc(mv(c, False), g['r'], a, b, dxfattribs={'layer': LY})
+        if len(R['faces']) > 1 or R['kind'] == 'bent': m.add_text(f'{R["no"]} {f["view"]} 成品視圖，非展開圖，不能直接切割。外形不含折彎區，尺寸看 PDF', height=5, dxfattribs={'layer': 'TEXT'}).set_placement((0, y0-12))
     if sp: note.append('DXF 的缺口畫在公差中間值：'+'、'.join(num(r['val']+(r['tol'][2]+r['tol'][3])/2) for r in sp))
     d.saveas(fn); q = ezdxf.readfile(fn); want = sum(1 for f in R['faces'] for lp in f['loops'] if len(lp) == 1 and lp[0]['k'] == 'arc'); got = len(q.modelspace().query('CIRCLE')); bad = []
     if got != want: bad.append(f'DXF 圓孔 {got} 個，STEP {want} 個')

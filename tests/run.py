@@ -8,7 +8,7 @@ def ok(name, c, info=''): print('✓' if c else '✗', name, '' if c else info);
 def edit(f, a, b): s = open(f, encoding='utf-8').read(); assert a in s, a; open(f, 'w', encoding='utf-8').write(s.replace(a, b))
 res = lambda: {r['no']: r for r in json.load(open(O+'/結果.json', encoding='utf-8'))}
 def recs(): return {n: json.dumps([[r.get('text'), r.get('a'), r.get('b')] for r in json.load(open(f'{O}/_work/{n}/plan.json', encoding='utf-8')).get('rec', [])]) for n in N}
-for f in glob.glob(H+'/*.step')+glob.glob(H+'/../examples/*'): shutil.copy(f, W)
+for f in glob.glob(H+'/*.step')+glob.glob(H+'/../examples/*.*'): shutil.copy(f, W)
 N = sorted(os.path.basename(f)[:-5] for f in glob.glob(W+'/*.step'))
 rc, t = cli(W, '--plan-only', '--jobs', '3'); rc and sys.exit(t); a = recs(); rc, t = cli(W, '--jobs', '3', show=True); R = res()
 ok('資料夾裡每一件都沒有失敗', rc == 0 and all(R[n]['status'] != '失敗' for n in N), t)

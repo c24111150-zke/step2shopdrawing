@@ -1,7 +1,20 @@
 # step2shopdrawing
-給一個零件的 STEP 檔和一個設定檔，自動出加工圖（PDF、DXF），再拿圖上的尺寸和 STEP 比對。
+給一個零件的 STEP 檔，出成加工圖（PDF、DXF），再拿圖上的數字重建零件，和 STEP 比對。檢查不過就沒有正式圖。
 
-![範例](docs/MNT-04.png)
+![混合製圖的範例](docs/TRY-06.png)
+
+有兩種用法，檢查的核心相同：
+
+| | 混合製圖（建議） | 全自動 |
+|---|---|---|
+| 誰排版 | AI 或人選視圖、比例、基準、尺寸放哪；程式量數字、寫標註、套圖框、檢查 | 全部由程式做 |
+| 怎麼用 | 每件寫一支很短的畫圖腳本 | 一行指令 |
+| 圖面 | 好讀，接近人畫的圖 | 尺寸齊全，版面較死板 |
+| 從哪裡看 | [skills/ai-drafting/SKILL.md](skills/ai-drafting/SKILL.md)、[examples/drafting](examples/drafting) | 本頁「三步驟出第一張圖」 |
+
+想沿用或改進這套做法，先看這兩份：
+- [方法與經驗](docs/方法與經驗.md)：試過哪些路、為什麼變成現在這樣、踩過的坑。
+- [改進指南](docs/改進指南.md)：程式地圖、怎麼加一條檢查、還沒做的事。
 
 只在 Windows 測過。指令訊息、設定檔欄位和圖面文字只有中文。
 
@@ -14,7 +27,43 @@ python -m step2shopdrawing doctor
 ```
 `doctor` 全部打勾才能出圖。Python 的 Scripts 資料夾在 PATH 裡的話，`python -m step2shopdrawing` 可以縮寫成 `step2shopdrawing`。FreeCAD 找不到時，把環境變數 `STEP2SHOPDRAWING_FREECAD` 設成它的資料夾。
 
-## 三步驟出第一張圖
+## 混合製圖：先跑一個範例
+```powershell
+git clone https://github.com/c24111150-zke/step2shopdrawing
+cd step2shopdrawing\examples\drafting\TRY-06
+python TRY-06_draw.py
+```
+圖在 `out\TRY-06\`。畫圖腳本長這樣，數字都由程式從 STEP 量：
+```python
+import pathlib
+from step2shopdrawing.drafting import Drawing
+D = Drawing(pathlib.Path(__file__).with_name("TRY-06.toml"), paper="A2", scale="1:1", front="-Z", right="+X")
+f = D.view("front", at=(90, 135))
+f.dim("X", 0, 400, "above", 4)                      # 標 X 0 到 400，放上面第 4 層
+f.dim("X", 155, 245, "below", 2, rows=True)         # 程式數出 5 列，寫成 5× 90
+f.size((80, 55), (14, 10))                          # 標這個孔的大小和數量
+D.notes((60, 60))
+D.finish()                                          # 檢查全過才輸出正式圖
+```
+自己的零件：
+```powershell
+python -m step2shopdrawing init                             # 專案設定檔：繪圖人、單位
+python -m step2shopdrawing init 零件.step                    # 零件設定檔：材料、件數、公差、出處
+python -m step2shopdrawing.drafting survey 零件.toml         # 看懂零件，座標從外形最小邊量
+python -m step2shopdrawing.drafting new 零件.step            # 建空白的 零件_draw.py，改完再執行它
+python -m step2shopdrawing.drafting selftest 零件_draw.py    # 把圖弄壞幾十種，全部要抓到
+```
+標法、設定檔欄位和看圖的重點都在 [SKILL.md](skills/ai-drafting/SKILL.md)，不用 AI 也能照著做。
+
+| 範例 | 零件 |
+|---|---|
+| TRY-02 | U 形折板，三面有孔 |
+| TRY-03 | 方管，孔只穿一面 |
+| TRY-04 | 平板 |
+| TRY-05 | L 形折板 |
+| TRY-06 | 平板，四角缺口、單邊公差、孔到開口邊的公差 |
+
+## 全自動：三步驟出第一張圖
 1. 在專案資料夾執行 `python -m step2shopdrawing init`，打開 `step2shopdrawing.toml` 填繪圖人和單位。
 2. 執行 `python -m step2shopdrawing 零件.step`。STEP 旁邊會多一個 `零件.toml`，並出一張草稿，沒填的欄位留白。
 3. 填 `零件.toml`，再執行一次 `python -m step2shopdrawing 零件.step`。
@@ -26,7 +75,7 @@ python -m step2shopdrawing doctor
 ## 產出的檔案
 `out\<圖號>\` 裡（總結果在 `out\結果.json`）：
 - `<圖號>.pdf`、`.png`：圖面。
-- `<圖號>.dxf`：1:1。平板是外形；折板是成品視圖，不是展開圖。有特別公差的缺口畫在公差中間值。
+- `<圖號>.dxf`：1:1。平板是外形；折板是成品視圖，不是展開圖，外形也不含折彎區，不能直接切割。有特別公差的缺口畫在公差中間值。
 - `<圖號>.FCStd`、`<圖號>_sheet.svg`：FreeCAD 檔和圖框。
 - `<圖號>_來源.md`：每個值的出處。`<圖號>_待確認.md`：還沒定案的項目，不要給廠商。
 
@@ -156,6 +205,7 @@ step = "MNT-04.step"          # 相對這個設定檔；不寫就找 <圖號>.st
 
 不支援：車削件、沒有孔的型材、外形有自由曲線、和主面不成直角的折邊、平板上沒貫穿的孔或沉頭。多實體的 STEP 只認一個實體的類型，且不能用 `改形`。長條件寬度方向的位置不全在左端時可能出不了圖。
 ## 在 Claude Code 裡用
+裝了會有兩個 skill：`ai-drafting`（混合製圖）和 `step2shopdrawing`（全自動）。Python 套件和 FreeCAD 照「安裝」另外裝。
 ```
 /plugin marketplace add c24111150-zke/step2shopdrawing
 /plugin install step2shopdrawing@step2shopdrawing
@@ -163,7 +213,10 @@ step = "MNT-04.step"          # 相對這個設定檔；不寫就找 <圖號>.st
 ## 授權
 本程式是 MIT。相依的 PyMuPDF 是 AGPL／商用雙授權。FreeCAD 是 LGPL，需另外安裝。
 ## English summary
-step2shopdrawing turns a single-part STEP file plus a TOML config into a dimensioned drawing (PDF, DXF)
-and checks the drawing against the STEP. Flat plates, right-angle bent sheets and drilled profiles only.
-Tested on Windows only; CLI and drawings are in Traditional Chinese. Requires FreeCAD and Python 3.12+.
-The checks cannot tell whether the STEP itself is correct. MIT licensed (PyMuPDF dependency is AGPL/commercial).
+step2shopdrawing turns a single-part STEP file into a dimensioned shop drawing (PDF, DXF), then rebuilds the part
+from the numbers on the drawing and compares it with the STEP. If any check fails, no final drawing is written.
+Two ways to use it: **hybrid drafting** (an AI agent or a person picks views, scale and dimension placement in a short
+Python script; the program measures, writes and checks everything) and a **fully automatic** one-command mode.
+Flat plates, right-angle bent sheets and drilled profiles only. Tested on Windows only; CLI, docs and drawings are in
+Traditional Chinese. Requires FreeCAD and Python 3.12+. The checks cannot tell whether the STEP itself is correct.
+MIT licensed (PyMuPDF dependency is AGPL/commercial).
