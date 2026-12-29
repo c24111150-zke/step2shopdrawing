@@ -1,9 +1,10 @@
 """混合製圖的測試：python tests/drafting.py [圖號 …]。範例全部重畫，再把每張圖弄壞幾十種，全部要抓到。各件同時跑。"""
 import os, shutil, subprocess, sys, json, glob
 sys.stdout.reconfigure(encoding="utf-8"); H = os.path.dirname(os.path.abspath(__file__)).replace("\\", "/"); W = H+"/_tmp/drafting"; shutil.rmtree(W, ignore_errors=True)
-shutil.copytree(H+"/../examples/drafting", W, ignore=shutil.ignore_patterns("_work", "out")); N = sys.argv[1:] or sorted(os.listdir(W)); bad = []; E = dict(os.environ, PYTHONIOENCODING="utf-8")
+shutil.copytree(H+"/../examples/drafting", W, ignore=shutil.ignore_patterns("_work", "out")); N = sys.argv[1:] or sorted(os.listdir(W)); bad = []; E = dict(os.environ, PYTHONIOENCODING="utf-8", PYTHONPATH=H+"/..")
 def go(cmds): return [(n, subprocess.Popen([sys.executable, *c], cwd=f"{W}/{n}", stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=E)) for n, c in cmds]
 def ok(name, c, t=""): print("✓" if c else "✗", name, "" if c else "\n"+t); bad.extend([] if c else [name])
+p = subprocess.run([sys.executable, "-c", "import step2shopdrawing as s; print(s.__path__[0])"], cwd=W, capture_output=True, env=E).stdout.decode("utf-8", "replace").strip(); ok("測的是倉庫裡這一份，不是電腦上安裝的", os.path.isdir(p) and os.path.samefile(p, H+"/../step2shopdrawing"), p)      # 沒指定就會跑到安裝的舊版，改壞了也看不出來
 for n, p in go([(n, [f"{n}_draw.py"]) for n in N]):
     t = p.communicate()[0].decode("utf-8", "replace"); f = f"{W}/{n}/out/結果.json"; r = json.load(open(f, encoding="utf-8"))[0] if os.path.exists(f) else {}
     ok(f"{n} 畫得出來，檢查全過", p.returncode == 0 and r.get("status") in ("通過", "待確認") and all(os.path.exists(f"{W}/{n}/out/{n}/{n}{e}") for e in (".pdf", ".png", ".dxf", "_來源.md", "_待確認.md")), t)
