@@ -11,7 +11,7 @@ def main(p, out=None, look=None):
     finally: Y.Drawing.finish = keep
     D = G["D"]; D._done = True; D._ready(); C = D._C; no = C["圖號"]; root = (os.path.abspath(out or G["out"]) if out or G["out"] else os.path.dirname(D._toml)+"/out").replace("\\", "/"); d = f"{root}/{no}/{no}"; pdf = d+".pdf"
     stock = bool(D._M.get("parts")); plate = D._M["kind"] == "plate"
-    if D._M["kind"] != "bent" and not stock and not plate: print("不支援這種零件"); return 1
+    if D._M["kind"] != "bent" and not stock and not plate: print("不支援：redxf 只能用在平板、折板、寫了斷面檔的型材。只有一件的管材請重跑畫圖腳本，並自己核對 DXF"); return 1
     if not os.path.exists(pdf): print(f"沒有正式圖 {pdf}"); return 1
     old = look if isinstance(look, str) else d+".dxf"
     h = check.sha(pdf); R = F.record(D); bad = F.script(D._me)+F.rebuilt(D, R)[0]+F.outline(D, pdf); F.todo(D, R); T = tempfile.mkdtemp()
