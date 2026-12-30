@@ -300,7 +300,7 @@ def one(c, out, work):
     if 'error' in J: K['出圖'] = [J['error'].strip().split('\n')[-1]]; r['status'] = '失敗'; return r
     K['裝得起來'], K['廠商做得到'], P_, C['_tol'] = tol.check(R, C); C['待確認'] += auto(R, C)+P_
     if '折彎內R' in C and R['kind'] == 'bent': K['折彎內 R'] = [f'設定檔寫 {C["折彎內R"]["值"]}，模型是 {num(q["r"])}' for q in R['rec'] if q['t'] == 'bend' and str(C['折彎內R']['值']).lstrip('R') != num(q['r'])]
-    r['pending'] = [q['項目'] for q in C['待確認']]; r['must'] = [q['項目'] for q in C['待確認'] if q.get('擋加工')]; R['blank'] = C['_blank']
+    r['hint'] = [q['說明'] for q in C['待確認'] if q['項目'] == tol.TAP]; r['pending'] = [q['項目'] for q in C['待確認']]; r['must'] = [q['項目'] for q in C['待確認'] if q.get('擋加工')]; R['blank'] = C['_blank']
     R['notes'] = C.get('註記', []); R['qty'] = C['件數']['值']; R['explained'] = [r_['val'] for r_ in R['rec'] if r_['t'] == 'flat']+[m['直徑'] for m in C.get('改形', []) if '直徑' in m]
     if R['merge'] or R['log']: R['explained'] += [q['val'] for q in R['rec'] if q['t'] == 'lin']
     R['centers'] = [x for f in R['faces'] for lp in f['loops'][1:] if len(lp) > 1 for k in (0, 1) for z in [[g[e][k] for g in lp for e in ('a', 'b')]] for c in [(min(z)+max(z))/2] for x in (c, (f['w'], f['h'])[k]-c)]
@@ -323,5 +323,6 @@ def finish(cfgs, out, work):
             if len(L) > 12: print(f'   ✗ {k}：還有 {len(L)-12} 處')
         if r.get('holes'): print('   孔：'+'、'.join(r['holes']))
         if r['must']: print('   ？ 還沒定案：'+'、'.join(r['must']))
+        for x in r.get('hint', []): print('   ！ 提醒：'+x)
     f = out+'/結果.json'; old = {q['no']: q for q in json.load(open(f, encoding='utf-8'))} if os.path.exists(f) else {}; old.update({r['no']: r for r in A}); json.dump([old[k] for k in sorted(old)], open(f, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
     return 1 if any(r['status'] == '失敗' for r in A) else 0

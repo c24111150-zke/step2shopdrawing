@@ -5,7 +5,7 @@ import math, os, re
 import ezdxf, numpy as np, check as C1, folded
 import draftkit as K
 LAYER = "外形_沖孔未畫"      # 沖孔板的圖層不叫 CUT，免得被拿去切成實心板
-DRILL = {2: 1.6, 2.5: 2.05, 3: 2.5, 4: 3.3, 5: 4.2, 6: 5.0, 8: 6.8, 10: 8.5}      # 粗牙的攻牙底孔：牙外徑減牙距，取慣用鑽頭
+from tol import DRILL
 from hybrid import tol_text
 def num(x): return f"{round(x, 3):g}"
 def taps(D):

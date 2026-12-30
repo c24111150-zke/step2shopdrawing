@@ -93,9 +93,9 @@ def model(C):
     if kind == "plate":
         pan = [panel(R["main"], R["n"], R, C)]
         class W: faces = [R["main"]]
-        P.through_check(sh, W, t)
+        P.cut_check(sh, R); P.through_check(sh, W, t)
     elif kind == "bent":
-        FL = G.flanges(sh, G.planes(sh), t)
+        P.cut_check(sh, R); FL = G.flanges(sh, G.planes(sh), t)
         for f, n, g in FL:
             if not pierced(sh, f, n, t): raise P.Fail("折板有沒貫穿的孔，檢查程式不支援")
             pan.append(panel(f, n, R, C))
@@ -117,6 +117,7 @@ def model(C):
         pos = lambda q: ((q["box"][0]+q["box"][2])/2, (q["box"][1]+q["box"][3])/2, q["box"][2]-q["box"][0], q["box"][3]-q["box"][1]); same_ = lambda a, b: max(abs(x-y) for x, y in zip(a, b)) < .02
         if any(not any(same_(b, pos(q)) for q in pan[0]["feat"]) for b in back): raise P.Fail("兩面管壁都有對方沒有的孔，只看一面會漏掉，檢查程式不支援")
         if any(holes(m) for i in range(3) if i not in (R["axis"], pan[0]["axis"]) for m in (AX[i], AX[i]*-1)): raise P.Fail("型材有兩個方向的孔，檢查程式不支援")
+        P.cut_check(sh, R, [n])
         for q in pan[0]["feat"]: q["one"] = not any(same_(b, pos(q)) for b in back) if q["t"] != "hole" else not any(abs(c.Radius*2-q["d"]) < 1e-3 and math.dist([c.Center[i] for i in pan[0]["ax"]], (q["u"], q["v"])) < 1e-3 for c in deep)
         if not C.get("型材", {}).get("斷面") and len(S) == 1:
             wall = P.tube_wall(R["section"])

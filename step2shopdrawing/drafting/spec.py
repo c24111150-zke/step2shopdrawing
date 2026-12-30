@@ -13,11 +13,13 @@ def record(M, C):
     faces = [dict(view="板面", w=M["bbox"][p["ax"][0]], h=M["bbox"][p["ax"][1]], ax=[(p["ax"][0], 1), (p["ax"][1], 1)], loops=p["loops"], bend=p["bend"]) for p in M["panels"]]; rec = {}
     for f in (f for p in M["panels"] for f in p["feat"] if f.get("name")): rec.setdefault(tuple(f["key"]), dict(t="size", key=f["key"], name=f["name"], note=f.get("note") or {}, text=f["name"]))
     return dict(kind=M["kind"], t=M["t"], wall=M["wall"], stock=M["stock"], axis=M.get("axis"), bbox=M["bbox"], faces=faces, rec=list(rec.values())+[dict(t="bend", r=b["r"], text=f"R{Y.num(b['r'])}") for b in M["bends"] if not b.get("sharp")])
+HINT = {}      # 圖號 → 不擋出圖的提醒
+def hints(N): return [f"提醒 {no}：{x}" for no in N for x in HINT.get(no, [])]
 def look(toml):
     """一件零件：(圖號, 還沒定案的項目, 現在就知道不行的地方)"""
     try: C, r = Y.prepare(toml, {})
     except Y.Bad as e: return os.path.splitext(os.path.basename(toml))[0], [], [str(e)]
-    a, b = F.todo(SimpleNamespace(_C=C, _M=r["model"], _punch=bool(C.get("沖孔"))), record(r["model"], C)); return C["圖號"], [q for q in C["待確認"] if q.get("擋加工")], C["_err"]+a+b+F.inner(C, r["model"])+F.unfilled(toml, C)
+    a, b = F.todo(SimpleNamespace(_C=C, _M=r["model"], _punch=bool(C.get("沖孔"))), record(r["model"], C)); HINT[C["圖號"]] = [q["說明"] for q in C["待確認"] if q["項目"] == F.tol.TAP]; return C["圖號"], [q for q in C["待確認"] if q.get("擋加工")], C["_err"]+a+b+F.inner(C, r["model"])+F.unfilled(toml, C)
 def files(L):
     o = []
     for a in L:
@@ -27,7 +29,8 @@ def files(L):
 def main(L):
     T = files(L); lost = [q for q in T if not os.path.exists(q)]
     if lost or not T: print("找不到設定檔："+"、".join(lost or L)); return 2
-    with ThreadPoolExecutor(4) as ex: return report(list(ex.map(look, T)))
+    with ThreadPoolExecutor(4) as ex: R = list(ex.map(look, T))
+    rc = report(R); H = hints([r[0] for r in R]); H and print("\n不擋出圖，但要看一下："); [print("- "+x) for x in H]; return rc
 def report(R):
     """R 是 look 的結果。同一題合併，印成一份清單"""
     ask = defaultdict(lambda: defaultdict(list)); bad = [(no, x) for no, _, E in R for x in dict.fromkeys(E)]; full = [no for no, P, E in R if not P and not E]

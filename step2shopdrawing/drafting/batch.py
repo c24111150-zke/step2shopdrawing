@@ -131,6 +131,6 @@ def main(L):
     save()
     for p in P:
         if p.todo == "畫": open(p.info, "w", encoding="utf-8", newline="\n").write(recheck.part(p.toml, True)+"\n\n註記：\n"+"\n".join(f"{i}. {n['文']}" for i, n in enumerate(Y.notes(Y.cfg.load(p.toml)), 1))+"\n")
-    print(f"{len(P)} 張，{sum(p.todo == '完成' for p in P)} 張可以送加工"); [print(f"{p.no} {p.name}：{p.say}") for p in P]; [print(x) for x in keep]; [print(f"  給使用者看：{p.no} {x}") for p in P if p.todo == "完成" for x in p.why]
+    print(f"{len(P)} 張，{sum(p.todo == '完成' for p in P)} 張可以送加工"); [print(f"{p.no} {p.name}：{p.say}") for p in P]; [print(x) for x in keep+spec.hints([p.no for p in P])]; [print(f"  給使用者看：{p.no} {x}") for p in P if p.todo == "完成" for x in p.why]
     more = [f"- {p.no}：{x}" for p in P if p.todo == "規格" for x in p.why]; steps(P, msg, ask+more, " ".join(f'"{q}"' for q in L)); return 0 if all(p.todo == "完成" for p in P) else 1
 if __name__ == "__main__": sys.exit(main(sys.argv[1:]))

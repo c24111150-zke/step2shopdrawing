@@ -86,6 +86,16 @@ EACH = '左右、上下各'; WAY = ('左右', '上下', '前後', EACH)      # E
 def slant(b, z):
     """孔位的公差是左右、上下各多少，兩個方向會同時偏。回傳 (斜向最多偏多少, 斜向容許多少, 換成每個方向的容許範圍)"""
     d = math.sqrt(2)*max(-b[0], b[1]); r = min(-z[0], z[1]); e = max(r, 0)/math.sqrt(2); return d, r, (-e, e)
+DRILL = {2: 1.6, 2.5: 2.05, 3: 2.5, 4: 3.3, 5: 4.2, 6: 5.0, 8: 6.8, 10: 8.5}      # 粗牙的攻牙底孔：牙外徑減牙距，取慣用鑽頭
+TAP = '可能忘寫攻牙'
+def untapped(F, C):
+    """孔徑剛好是攻牙底孔，又沒寫孔註、沒寫配合：3D 檔看不出要不要攻牙，提醒確認。回傳 [說明]"""
+    said = {norm(q.get('孔')) for q in C.get('孔註', [])}; o = []
+    for f in F:
+        if f['kind'] != '孔徑' or len(f['dims']) != 1 or norm(f['name']) in said or any(match(q, f) for q in C.get('配合', [])): continue
+        m = next((m for m, d in DRILL.items() if abs(d-f['dims'][0][0]) < .006), None)
+        if m: o.append(f'{f["name"]} 和 M{n_(m)} 的攻牙底孔一樣大。要攻牙就在 [[孔註]] 的「文」寫 M{n_(m)} 攻牙；不攻牙就在 [[孔註]] 寫「用途」，或在 [[配合]] 寫裝什麼')
+    return list(dict.fromkeys(o))
 COAT = '鍍|塗|漆|陽極|皮膜|coat|plat|anodi'
 def check(R, C):
     """回傳 (裝不起來, 廠商做不到, 待確認, 紀錄)"""
@@ -150,6 +160,7 @@ def check(R, C):
         if k[0] == '沒有': wait(f'{k[1]}的加工能力', f'專案設定檔的 [加工能力] 沒有這個加工法的「{k[1]}」，不知道廠商做不做得到（還沒向廠商確認）：{v}')
         else: wait(f'{k[1]}的加工能力', f'{k[2][0]} 的{k[1]} ±{n_(k[2][1])} 是推估，還沒向廠商確認（{k[2][3]}）：{v}')
     if free: wait('沒寫配合的孔', '只靠一般公差，沒有查裝不裝得進去；要裝東西的孔請加 [[配合]]，走線、透氣這類不裝東西的在 [[配合]] 寫 "不裝東西"：'+'、'.join(dict.fromkeys(free)), False)
+    for x in untapped(F, C): wait(TAP, x, False)
     surf = C.get('表面處理') if isinstance(C.get('表面處理'), dict) else {}
     if re.search(COAT, str(surf.get('值', '')), re.I) and surf.get('尺寸') not in ('處理前', '處理後') and any(o for f in F for *_, o in f['dims']): wait('公差是表面處理前還是處理後', f'「{surf["值"]}」有厚度，會讓孔變小、外形變大。在 ["表面處理"] 加 "尺寸" = "處理前" 或 "處理後"，會寫進圖上的註記')
     X = rest(R, C); L += [f'沒查的尺寸，{x}' for x in X]

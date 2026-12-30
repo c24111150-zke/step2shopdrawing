@@ -150,6 +150,41 @@ def is_bent(sh, pl, t):
     v = sum((f.Area+g.Area)/2*t for f, _, g in F); C = [f for f in sh.Faces if isinstance(f.Surface, Part.Cylinder)]      # 平的部分加上折彎（同軸、半徑差一個板厚的兩面）
     v += sum((a.Area+b.Area)/2*t for a in C for b in C if abs(b.Surface.Radius-a.Surface.Radius-t) < 2e-3 and abs(a.Surface.Axis.dot(b.Surface.Axis)) > .9999 and (a.Surface.Center-b.Surface.Center).cross(a.Surface.Axis).Length < 2e-3)
     return .9 < v/sh.Volume < 1.1
+def normals(f):
+    """面上 9 個點的 (位置, 法向)；平面一個就夠"""
+    if isinstance(f.Surface, Part.Plane): return [(f.CenterOfMass, f.normalAt(0, 0))]
+    a, b, c, d = f.ParameterRange; return [(f.valueAt(u, v), f.normalAt(u, v)) for u in (a, (a+b)/2, b) for v in (c, (c+d)/2, d)]
+ROUND = ('Cone', 'Sphere', 'Toroid')
+def uncut(sh, R, along=(), eps=.045):
+    """沒切穿的地方（盲孔、沉頭、淺槽、台階、倒角）：每個面一定要是板面、端面，或是和板面垂直的側壁。回傳每一處的位置。
+    不能只比體積：同一個小盲孔，在小板上看得出來，在大板上就低於門檻。eps 以下的台階是模型接縫。along：型材的孔朝哪些方向"""
+    bb = sh.BoundBox; lo = (bb.XMin, bb.YMin, bb.ZMin); hi = (bb.XMax, bb.YMax, bb.ZMax); size = lambda f, i: (f.BoundBox.XLength, f.BoundBox.YLength, f.BoundBox.ZLength)[i]; bad = []
+    if R['kind'] == 'profile':
+        lx = R['axis']; e0 = R['section']; x0 = e0.Vertexes[0].Point[lx]; E = [e for w in e0.Wires for e in w.Edges]
+        def skin(f, N):      # 整條長度都一樣的面：沿長度方向投影到端面，落在端面的輪廓上
+            if any(abs(n[lx]) > 1e-3 for _, n in N): return False
+            return all(min(e.distToShape(Part.Vertex(V(*[x0 if i == lx else p[i] for i in range(3)])))[0] for e in E) < eps for p, _ in N)
+        L = []
+        for f in sh.Faces:
+            N = normals(f)
+            if type(f.Surface).__name__ not in ROUND and (all(abs(abs(n[lx])-1) < 1e-6 and min(p[lx]-lo[lx], hi[lx]-p[lx]) < eps for p, n in N) or skin(f, N)): continue
+            L.append((f, N))
+        while L:      # 相連的面是同一個開口，整個開口要沿同一個方向切穿
+            G_ = [L.pop()]
+            for f, _ in G_:
+                near = [q for q in L if any(e.isSame(z) for e in f.Edges for z in q[0].Edges)]; L = [q for q in L if not any(q is z for z in near)]; G_ += near
+            if any(type(f.Surface).__name__ in ROUND for f, _ in G_) or not any(all(abs(n.dot(k)) < 1e-3 for _, N in G_ for _, n in N) for k in along): bad.append(min((f for f, _ in G_), key=lambda f: f.Area))
+    else:
+        F = flanges(sh, planes(sh), R['t']) if R['kind'] == 'bent' else [(R['main'], R['n'], R['back'])]
+        for f in sh.Faces:
+            if type(f.Surface).__name__ in ROUND: bad.append(f); continue
+            N = normals(f); c = f.CenterOfMass
+            for a, n, b in F:
+                h = a.Vertexes[0].Point.dot(n); l = b.Vertexes[0].Point.dot(n); k = axis_name(n)[0]; B = a.BoundBox; A0, A1 = (B.XMin, B.YMin, B.ZMin), (B.XMax, B.YMax, B.ZMax)
+                if R['kind'] == 'bent' and not (l-eps < c.dot(n) < h+eps and all(A0[i]-EPS <= c[i] <= A1[i]+EPS for i in range(3) if i != k)): continue      # 折板：只看落在這一片裡的面
+                if all(abs(m.dot(n)) < 1e-3 for _, m in N) or size(f, k) < eps and any(abs(p.dot(n)-z) < eps for p, _ in N for z in (h, l)): continue
+                bad.append(f); break
+    return [f.CenterOfMass-V(*lo) for f in bad]
 def frame(n, size, up=None):
     """看圖方向 n 的 (右, 上)：長邊放水平"""
     k, s = axis_name(n); o = [i for i in range(3) if i != k]

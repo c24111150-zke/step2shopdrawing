@@ -881,6 +881,10 @@ def heal(sh, log):
     for f, p in []: pass
     if len(r.Solids) != 1 or abs(r.Volume-sh.Volume)/sh.Volume > .01: return sh
     log.append(f'板面有 {num(max(top-p for f, p in P if f in near), 3)} mm 的台階，是模型接縫，已拉平成厚 {num(t)}'); return r.Solids[0]
+def cut_check(sh, R, along=()):
+    """有沒切穿的地方就停下：標法只有「貫穿」一種，不停會漏標"""
+    P = sorted({tuple(round(x, 1)+0. for x in p) for p in G.uncut(sh, R, along, NOISE)})
+    if P: raise Fail(f'有 {len(P)} 處沒切穿的形狀（盲孔、沉頭、淺槽、台階或倒角），還不支援，圖上會漏標。位置 (X, Y, Z)，從外形最小邊量：'+'、'.join(f'({num(x)}, {num(y)}, {num(z)})' for x, y, z in P[:6])+('…' if len(P) > 6 else ''))
 def through_check(sh, v, t):
     """每個孔都要貫穿；沒貫穿就不能用「貫穿」標"""
     c = v.faces[0].CenterOfMass; tot = v.faces[0].Area*t
@@ -925,9 +929,11 @@ def main(cfgp, outp):
                         if abs(m.dot(f.Surface.Axis)) > .9999 and any(abs(p.Point.dot(m)-q.Vertexes[0].Point.dot(m)) < 1e-4 for p in f.Vertexes): c[tuple(round(z) for z in m)] += q.Area
             if not c: raise Fail('型材只裁長、沒有孔，不用出圖')
             R['n'] = V(*max(c, key=lambda q: c[q]))
+            cut_check(solid, R, [V(*q) for q in c])
             if not cfg.get('型材', {}).get('斷面'):
                 R['wall'] = tube_wall(R['section'])
                 if not R['wall'] and not cfg['_stock']: raise Fail('型材斷面不是等壁厚的方管，尺寸標不全。買現成型材就在設定檔寫 [型材] 和型號出處')
+        if R['kind'] != 'profile': cut_check(solid, R)
         why = []; got = spare = None
         for sheet in SHEETS:
             for s in SCALES:

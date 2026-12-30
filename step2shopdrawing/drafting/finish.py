@@ -417,4 +417,5 @@ def run(D, out=None):
     print("  視圖位置："+"；".join(f"{v.letter or v.name} x {v.box[0]:.0f}–{v.box[2]:.0f} y {v.box[1]:.0f}–{v.box[3]:.0f}" for v in D.V))
     for x in crossing(D)+cross_dims(D): print("  ！看圖時注意："+x)
     if must: print("  ？還沒定案："+"、".join(must))
+    [print("  ！提醒："+q["說明"]) for q in C["待確認"] if q["項目"] == tol.TAP]
     print("  圖："+(f(".pdf") if ok else pdf)); return ok
