@@ -868,7 +868,7 @@ def modify(sh, cfg, log):
     return sh.Solids[0]
 def heal(sh, log):
     """整片板的面有很小的台階（模型雜訊）→ 取最大面拉平"""
-    bb = sh.BoundBox; S = [bb.XLength, bb.YLength, bb.ZLength]; i = min(range(3), key=lambda k: S[k]); e = [0, 0, 0]; e[i] = 1; n = V(*e); P = [(f, f.Vertexes[0].Point[i]) for f, m in G.planes(sh) if m.dot(n) > .9999]; top = max(p for _, p in P); near = [f for f, p in P if top-p < NOISE]
+    bb = sh.BoundBox; S = [bb.XLength, bb.YLength, bb.ZLength]; i = min(range(3), key=lambda k: S[k]); e = [0, 0, 0]; e[i] = 1; n = V(*e); P = [(f, f.Vertexes[0].Point[i]) for f, m in G.planes(sh) if m.dot(n) > .9999]; top = max((p for _, p in P), default=0); near = [f for f, p in P if top-p < NOISE]
     if len(near) < 2 or len({round(p, 4) for f, p in P if f in near}) < 2: return sh
     t0 = Counter()
     for f, p in P:
@@ -885,6 +885,7 @@ def cut_check(sh, R, along=()):
     """有沒切穿的地方就停下：標法只有「貫穿」一種，不停會漏標"""
     P = sorted({tuple(round(x, 1)+0. for x in p) for p in G.uncut(sh, R, along, NOISE)})
     if P: raise Fail(f'有 {len(P)} 處沒切穿的形狀（盲孔、沉頭、淺槽、台階或倒角），還不支援，圖上會漏標。位置 (X, Y, Z)，從外形最小邊量：'+'、'.join(f'({num(x)}, {num(y)}, {num(z)})' for x, y, z in P[:6])+('…' if len(P) > 6 else ''))
+ODD = dict(turned='這是車削件（外形是圓柱），還不支援。支援的是平板、直角折板、有孔的定長型材', unknown='認不出這是哪一種零件，還不支援。支援的是平板、直角折板、有孔的定長型材')
 def through_check(sh, v, t):
     """每個孔都要貫穿；沒貫穿就不能用「貫穿」標"""
     c = v.faces[0].CenterOfMass; tot = v.faces[0].Area*t
@@ -920,7 +921,7 @@ def main(cfgp, outp):
         if len(so) == 1: solid = heal(solid, log); solid = modify(solid, cfg, log)
         elif cfg.get('改形'): raise Fail('多實體零件不支援改形')
         whole = Part.makeCompound([solid]+[x for x in so if x is not best]) if len(so) > 1 else solid; R = G.analyze(solid); R['shape'] = solid
-        if R['kind'] in ('unknown', 'turned'): raise Fail(f'零件類型「{R["kind"]}」通用標法還不支援')
+        if R['kind'] in ODD: raise Fail(ODD[R['kind']])
         if R['kind'] == 'profile':      # 型材：看孔最多的那一面
             c = Counter()
             for f in solid.Faces:

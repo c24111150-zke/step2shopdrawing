@@ -14,12 +14,12 @@ def record(M, C):
     for f in (f for p in M["panels"] for f in p["feat"] if f.get("name")): rec.setdefault(tuple(f["key"]), dict(t="size", key=f["key"], name=f["name"], note=f.get("note") or {}, text=f["name"]))
     return dict(kind=M["kind"], t=M["t"], wall=M["wall"], stock=M["stock"], axis=M.get("axis"), bbox=M["bbox"], faces=faces, rec=list(rec.values())+[dict(t="bend", r=b["r"], text=f"R{Y.num(b['r'])}") for b in M["bends"] if not b.get("sharp")])
 HINT = {}      # 圖號 → 不擋出圖的提醒
-def hints(N): return [f"提醒 {no}：{x}" for no in N for x in HINT.get(no, [])]
+def hints(N): G = defaultdict(list); [G[x].append(no) for no in N for x in HINT.get(no, [])]; return [f"提醒 {'、'.join(n)}：{x}" for x, n in G.items()]      # 同一句合併
 def look(toml):
     """一件零件：(圖號, 還沒定案的項目, 現在就知道不行的地方)"""
     try: C, r = Y.prepare(toml, {})
     except Y.Bad as e: return os.path.splitext(os.path.basename(toml))[0], [], [str(e)]
-    a, b = F.todo(SimpleNamespace(_C=C, _M=r["model"], _punch=bool(C.get("沖孔"))), record(r["model"], C)); HINT[C["圖號"]] = [q["說明"] for q in C["待確認"] if q["項目"] == F.tol.TAP]; return C["圖號"], [q for q in C["待確認"] if q.get("擋加工")], C["_err"]+a+b+F.inner(C, r["model"])+F.unfilled(toml, C)
+    a, b = F.todo(SimpleNamespace(_C=C, _M=r["model"], _punch=bool(C.get("沖孔"))), record(r["model"], C)); HINT[C["圖號"]] = [q["說明"] for q in C["待確認"] if q.get("提醒")]; return C["圖號"], [q for q in C["待確認"] if q.get("擋加工")], C["_err"]+C["_keybad"]+a+b+F.inner(C, r["model"])+F.unfilled(toml, C)
 def files(L):
     o = []
     for a in L:

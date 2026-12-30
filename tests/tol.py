@@ -1,12 +1,12 @@
 """公差檢查的例子，不用 FreeCAD：python tests/tol.py"""
 import sys, os; sys.stdout.reconfigure(encoding='utf-8'); sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))+'/../step2shopdrawing'); import tol; bad = 0
 def run(hole=None, fit=None, cap=None, gen='ISO 2768:2026-m', pos=None, d=13.0, src='廠商', kind='孔徑', way='銑', key=None, special=None, bend=None, text=None, surf=None, base=None, more=()):
-    C = {'一般公差': {'值': gen}, '加工法': way, '特別公差': special or [], '配合': fit or [], '_ability': {'銑': {k: {'正負': v, '來源': src, '出處': '測試用'} for k, v in (cap or {}).items()}}}
+    C = {'待確認': [{'項目': '板厚'}], '一般公差': {'值': gen}, '加工法': way, '特別公差': special or [], '配合': fit or [], '_ability': {'銑': {k: {'正負': v, '來源': src, '出處': '測試用'} for k, v in (cap or {}).items()}}}
     if pos: C['孔位公差'] = {'值': pos}
     if bend: C['折彎角公差'] = {'值': bend}
     if surf: C['表面處理'] = {'值': surf, **({'尺寸': base} if base else {})}
     C['_val'] = lambda k: C.get(k, {}).get('值') if isinstance(C.get(k), dict) else C.get(k)
-    R = dict(rec=[dict(t='size', key=key or ['hole', d], name=f'Ø{d:g}' if not key else f'{key[1]:g}×{key[2]:g} 長圓孔', note={a: b for a, b in (('公差', hole), ('文', text)) if b}), *more], bbox=[], t=2); return tol.check(R, C)
+    R = dict(rec=[dict(t='size', key=key or ['hole', d], name=f'Ø{d:g}' if not key else f'{key[1]:g}×{key[2]:g} 長圓孔', note={a: b for a, b in (('公差', hole), ('文', text)) if b}), *more], bbox=[], t=2, kind='plate', faces=[]); return tol.check(R, C)
 F = lambda lo, hi, name='Ø13', **k: [{'對象': name, '配合': '螺牙 Ø12.7', '下': lo, '上': hi, '算法': '測試用', '出處': '測試用', **k}]
 def t(name, r, want):
     """want：'過'、'裝'（裝不起來）、'做'（做不到）、'等'（待確認且擋加工）"""

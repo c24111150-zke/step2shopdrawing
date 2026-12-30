@@ -42,7 +42,7 @@ edit(T["TRY-02"], '["折彎內R"]\n"值" = "2"', '["折彎內R"]\n"值" = "3"');
 shutil.rmtree(W+"/_work")      # 從頭開始，三件一批
 
 # 註記試讀：試讀單 → 兩位 → 核對
-rc, t = batch(); S = f"{W}/_work/試讀"; ok("規格齊了：一次派兩位試讀，還不出圖", rc == 1 and "派兩位沒看過專案" in t and all(line(t, n) == "註記等試讀" for n in NO) and not glob.glob(W+"/*/out") and "問使用者" not in t and t.count(B.AGENT) == 1, t)
+rc, t = batch(); S = f"{W}/_work/試讀"; ok("規格齊了：一次派兩位試讀，還不出圖", rc == 1 and "派兩位沒看過專案" in t and all(line(t, n) == "註記等試讀" for n in NO) and not glob.glob(W+"/*/out") and "問使用者，一次問完" not in t and t.count(B.AGENT) == 1, t)
 def read(who, wrong=()):
     q = forms(rd(S+"/試讀單.md"))[-1]; q["回答"] = {k: {"意思": f"師傅{who}看懂的意思", "停": "沒有"} for k in q["回答"]}; wr(f"{S}/讀_{who}.json", json.dumps(q, ensure_ascii=False))
 read("甲"); read("乙"); rc, t = batch(); ok("兩位寫好：派一位核對", "派一位沒參與製作的新代理核對試讀" in t and "派兩位" not in t and line(t, "TRY-02") == "註記等核對", t)

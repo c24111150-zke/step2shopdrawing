@@ -42,21 +42,26 @@ def load(path):
     except tomllib.TOMLDecodeError as e: c = {}; err.append(f'設定檔格式錯誤：{e}')
     val = lambda k: c.get(k, {}).get('值') if isinstance(c.get(k), dict) else c.get(k); wait = c.setdefault('待確認', []); blank = []
     c.setdefault('圖號', os.path.splitext(os.path.basename(path))[0]); c.setdefault('圖名', ''); c.setdefault('版次', 'A'); c.setdefault('日期', '')
-    for k in ('件數', '材料', '表面處理', '一般公差', '孔位公差', '折彎角公差', '折彎內R'):
+    for k in ('件數', '材料', '表面處理', '一般公差', '孔位公差', '缺口位置公差', '板厚公差', '折彎角公差', '折彎內R'):
         q = c.get(k)
         if q is None or val(k) in (None, ''): continue
         if not isinstance(q, dict): err.append(f'「{k}」要寫成 ["{k}"] 段落，裡面有 "值" 和 "出處"'); c[k] = {'值': q, '出處': '（沒寫）'}
         elif not q.get('出處'): err.append(f'「{k}」沒有寫出處')
-    for k in ('表面處理', '孔位公差', '折彎角公差', '折彎內R'):
+    for k in ('表面處理', '孔位公差', '缺口位置公差', '板厚公差', '折彎角公差', '折彎內R'):
         if k in c and val(k) in (None, ''): del c[k]
     for g in ('特別公差', '註記', '改形', '孔註'):
         for q in c.get(g, []):
             if not q.get('出處'): err.append(f'[[{g}]]「{q.get("文") or q.get("孔") or q.get("尺寸")}」沒有寫出處')
+    for q in [q for q in (c.get('關鍵尺寸') if isinstance(c.get('關鍵尺寸'), list) else []) if isinstance(q, dict)]:
+        if not q.get('出處'): err.append(f'[[關鍵尺寸]]「{q.get("量")}」沒有寫出處')
+        elif re.search(r'3D|STEP|模型|survey', re.sub('「[^」]*」', '', str(q['出處'])), re.I): err.append(f'[[關鍵尺寸]]「{q.get("量")}」的出處是 3D 檔，等於自己比自己。出處要是需求、型錄或使用者說的')
     for t, why in [(q.get('文', ''), q.get('必要')) for q in c.get('註記', [])]+[(val('孔位公差'), c.get('孔位公差', {}).get('必要') if isinstance(c.get('孔位公差'), dict) else None)]:
         if (m := teach(t)) and not why: err.append(f'註記「{t}」{m[0]}（{m[1]}），刪掉或改寫。註記只寫圖上看不出來、廠商不知道就會做錯的事；真的非寫不可，加 "必要" = "原因"')
     if '型材' in c and not c['型材'].get('出處'): err.append('「型材」沒有寫出處')
     c['_stock'] = bool(c.get('型材')) and c['型材'].get('市售') is not False      # 買現成的：外形和壁厚加括號，不套一般公差
     for q in [x for v in c.values() for x in (v if isinstance(v, list) else [v]) if isinstance(x, dict) and x.get('出處')]: cite(q['出處'], err, root)
+    for k in ('缺口位置公差', '板厚公差'):
+        if k in c: c.setdefault('註記', []).append({'文': f'{k} {val(k)}', '關鍵': k, '出處': c[k].get('出處', '')})
     if '折彎角公差' in c: c.setdefault('註記', []).append({'文': f'折彎角公差 {val("折彎角公差")}', '關鍵': '折彎角公差', '出處': c['折彎角公差'].get('出處', '')})
     if c.get('表面處理', {}).get('尺寸') in ('處理前', '處理後'): c.setdefault('註記', []).append({'文': f'圖上的尺寸和公差是表面{c["表面處理"]["尺寸"]}的尺寸', '關鍵': '表面處理', '出處': c['表面處理'].get('出處', '')})
     c['_ability'] = prj.get('加工能力', {})
@@ -105,6 +110,12 @@ step = "{step}"
 "值" = ""
 "出處" = ""
 
+# 需求或型錄寫的尺寸，拿來查 3D 檔有沒有畫錯。填 3 到 5 個，值不能從 3D 檔量
+# [["關鍵尺寸"]]
+# "量" = "外形 X"        # 或 "板厚"、"孔 Ø4.2 X"、"孔距 Ø4.2 X"、"孔數 Ø4.2"
+# "值" = 240
+# "出處" = ""
+
 [["待確認"]]
 "項目" = "表面處理"
 "說明" = "還沒決定，圖上沒標"
@@ -128,7 +139,7 @@ PRJ = '''# 這個資料夾底下所有零件共用的設定
 # "部門" = ""
 
 # 廠商做得到的誤差，每種加工法一段。沒有問過廠商的值，"來源" 寫 "推估"，圖就不會放行。
-# 可以寫的項目：孔徑、孔位、外形、折彎角（單位 mm，折彎角是度）
+# 可以寫的項目：孔徑、孔位、外形、板厚、折彎角（單位 mm，折彎角是度）
 # ["加工能力"."雷射切割"."孔徑"]
 # "正負" = ""         # 大於 0 的數字，不加引號
 # "來源" = "廠商"

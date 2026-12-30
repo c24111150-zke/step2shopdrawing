@@ -2,7 +2,7 @@
 每一條都獨立讀 PDF／STEP／plan.json，不通過就標失敗。"""
 import os, sys, json, math, re, html, hashlib, importlib.util
 from collections import Counter, defaultdict
-import pymupdf, ezdxf, cfg, env, tol
+import pymupdf, ezdxf, cfg, env, tol, keydims
 from ezdxf import units
 HERE = os.path.dirname(os.path.abspath(__file__)).replace('\\', '/'); MM = 25.4/72; TOL = .045
 nospace = lambda s: re.sub(r'\s', '', s)
@@ -263,12 +263,13 @@ def rel(p, root):
     return q.replace(chr(92), '/')
 def sources(R, C, fn, note):
     v = lambda k: C[k]; o = [f'# {R["no"]} {C["圖名"]}　來源', '', f'零件形狀、尺寸、孔數：`{rel(R["step"], C["_root"])}`，SHA-256 `{R["sha256"]}`。', f'三個外形尺寸：{"、".join(num(x) for x in R["bbox"])}。', '']
-    for k in ('件數', '材料', '表面處理', '一般公差', '孔位公差', '折彎角公差', '折彎內R', '型材'):
+    for k in ('件數', '材料', '表面處理', '一般公差', '孔位公差', '缺口位置公差', '板厚公差', '折彎角公差', '折彎內R', '型材'):
         if k in C and C[k].get('出處'): q = C[k]; o += [f'- {k}：{q.get("值", q.get("名稱", ""))}{q.get("單位", "")}　{q.get("說明", "")}', f'  出處：{q["出處"]}']
     for k in ('特別公差', '孔註', '改形'):
         for q in C.get(k, []): o += [f'- {k}：'+'，'.join(f'{a} {b}' for a, b in q.items() if a != '出處'), f'  出處：{q["出處"]}']
     o += ['- 標題欄的繪圖、單位、狀態：專案設定檔 step2shopdrawing.toml；核准留白。', '- 圖框和標題欄：FreeCAD 內附的 ISO 5457 樣板檔（TechDraw/Templates/ISO），格子不動，欄名換成中文。', '- 尺寸標法和比例沒有另外引用標準。', '- 一般公差只管尺寸大小，不管孔位；孔位沒有另外標公差時列在待確認。', '', '## 註記', '']
     for i, q in enumerate(C.get('註記', []), 1): short = q.get('關鍵') or ''.join(re.findall('[\u4e00-\u9fff]', q['文'])); o.append(f'- {i} {short}：圖上寫「{q["文"]}」，{q["出處"]}')
+    if C.get('_key'): o += ['', '## 關鍵尺寸', '', '需求或型錄寫的尺寸，和 3D 檔比過，相同。位置從外形最小邊量。', '']+[f'- {x}' for x in C['_key']]
     if C.get('_tol'): o += ['', '## 公差檢查', '', '廠商做得到的誤差 ≤ 圖上的公差 ≤ 裝配能容許的誤差。ISO 2768 的數值照 1989 版表 1，2026 版沒有更新數值。', '']+[f'- {x}' for x in C['_tol']]
     if C['待確認']: o += ['', '## 待確認的值（沒有權威出處）', '']+[f'- {q["項目"]}：{q["說明"]}' for q in C['待確認']]
     T = list(dict.fromkeys([r['text'] for r in R['rec'] if r.get('text')]+[f'R{num(r["r"])}' for r in R['rec'] if 'r' in r])); H = [f'{n}×{t}'+(' 貫穿' if 'Ø' in t else '') for _, n, t in R['table']]
@@ -298,9 +299,9 @@ def one(c, out, work):
     if not R['ok']: K['排版'] = R['errors']; r['status'] = '失敗'; return r
     J = json.load(open(w+'/render.json', encoding='utf-8')) if os.path.exists(w+'/render.json') else dict(error='FreeCAD 沒有回應')
     if 'error' in J: K['出圖'] = [J['error'].strip().split('\n')[-1]]; r['status'] = '失敗'; return r
-    K['裝得起來'], K['廠商做得到'], P_, C['_tol'] = tol.check(R, C); C['待確認'] += auto(R, C)+P_
+    K['裝得起來'], K['廠商做得到'], P_, C['_tol'] = tol.check(R, C); K['關鍵尺寸'], k_, C['_key'] = keydims.check(R, C); C['待確認'] += auto(R, C)+P_+k_
     if '折彎內R' in C and R['kind'] == 'bent': K['折彎內 R'] = [f'設定檔寫 {C["折彎內R"]["值"]}，模型是 {num(q["r"])}' for q in R['rec'] if q['t'] == 'bend' and str(C['折彎內R']['值']).lstrip('R') != num(q['r'])]
-    r['hint'] = [q['說明'] for q in C['待確認'] if q['項目'] == tol.TAP]; r['pending'] = [q['項目'] for q in C['待確認']]; r['must'] = [q['項目'] for q in C['待確認'] if q.get('擋加工')]; R['blank'] = C['_blank']
+    r['hint'] = [q['說明'] for q in C['待確認'] if q.get('提醒')]; r['pending'] = [q['項目'] for q in C['待確認']]; r['must'] = [q['項目'] for q in C['待確認'] if q.get('擋加工')]; R['blank'] = C['_blank']
     R['notes'] = C.get('註記', []); R['qty'] = C['件數']['值']; R['explained'] = [r_['val'] for r_ in R['rec'] if r_['t'] == 'flat']+[m['直徑'] for m in C.get('改形', []) if '直徑' in m]
     if R['merge'] or R['log']: R['explained'] += [q['val'] for q in R['rec'] if q['t'] == 'lin']
     R['centers'] = [x for f in R['faces'] for lp in f['loops'][1:] if len(lp) > 1 for k in (0, 1) for z in [[g[e][k] for g in lp for e in ('a', 'b')]] for c in [(min(z)+max(z))/2] for x in (c, (f['w'], f['h'])[k]-c)]

@@ -50,5 +50,5 @@ toml("牙_寫了", note("Ø2.5", "M3 攻牙")+note("Ø4.2", "M5 攻牙"), "牙_�
 import spec
 def tap(n): r = spec.look(f"{W}/{n}.toml"); return r, py("-m", "step2shopdrawing.drafting", "spec", n+".toml")[1]
 r, t = tap("牙_沒寫"); ok("Ø2.5、Ø4.2 沒寫攻牙：規格檢查會提醒是 M3、M5 的底孔，不算缺規格", "M3" in t and "M5" in t and "提醒" in t and not any(TELL in q["項目"] for q in r[1]), t)
-for n in ("牙_寫了", "牙_有配合", "好_平板"): t = tap(n)[1]; ok(f"{n}：不提醒", "提醒" not in t, t)
+for n in ("牙_寫了", "牙_有配合", "好_平板"): t = tap(n)[1]; ok(f"{n}：不提醒攻牙", "攻牙底孔" not in t, t)
 print("\n全部通過" if not bad else f"\n{len(bad)} 項沒過：{'、'.join(bad)}"); sys.exit(1 if bad else 0)

@@ -55,6 +55,8 @@ def features(R, C):
         F.append(dict(name=r['name'], kind='孔徑', text=' '.join(str(q[a]) for a in ('文', '公差') if q.get(a)), unclear=own is None, dims=[(x, band(own[i]) if i in (own or {}) else general(gen, x), i in (own or {})) for i, x in enumerate(dims)]))
     for q in C.get('特別公差', []): F.append(dict(name=n_(float(q['尺寸'])), kind='外形', by='孔位' if q.get('孔距') else '外形', text='', dims=[(float(q['尺寸']), tuple(sorted((float(q['上']), float(q['下'])))), True)]))
     if d('孔位公差'): F.append(dict(name='孔位', kind='孔位', text=d('孔位公差'), dims=[(None, band(d('孔位公差')), True)]))
+    if d('缺口位置公差'): F.append(dict(name='缺口位置', kind='缺口位置', by='孔位', text=d('缺口位置公差'), dims=[(None, band(d('缺口位置公差')), True)]))      # 缺口切在哪裡，和孔位是同一種誤差
+    if d('板厚公差') and R['kind'] != 'profile': F.append(dict(name='板厚', kind='板厚', text=d('板厚公差'), dims=[(R['t'], band(d('板厚公差')), True)]))
     if d('折彎角公差'): F.append(dict(name='折彎角', kind='折彎角', text=d('折彎角公差'), dims=[(None, band(d('折彎角公差')), True)]))
     sp = {f['name'] for f in F if f['kind'] == '外形'}
     # 市售型材的外形不是這家加工的，只查裁切長度
@@ -77,11 +79,12 @@ def rest(R, C):
         t = r['t']; v = r.get('val')
         if t == 'flat': put('D 形孔平邊到中心', r['text'])
         elif t in ('rad', 'bend'): put('圓角和折彎內 R', r['text'])
-        elif t == 'thick': put('厚度', r['text'])
+        elif t == 'thick' and (R['kind'] == 'profile' or not C['_val']('板厚公差')): put('厚度', r['text'])
         elif t == 'lin' and r.get('ctr'):
             if not pos: put('孔心位置', r['text'])
         elif t == 'lin' and not any(abs(v-x) < .006 for x in [*R['bbox'], *sp]): put('輪廓、開口、缺口的位置和深度', r['text'])
     return [f'{k}：'+'、'.join(dict.fromkeys(v)) for k, v in G.items()]
+PLACE = ('孔位', '缺口位置')
 EACH = '左右、上下各'; WAY = ('左右', '上下', '前後', EACH)      # EACH：容許值算的時候兩個方向已經一起偏，寫的是每個方向各多少
 def slant(b, z):
     """孔位的公差是左右、上下各多少，兩個方向會同時偏。回傳 (斜向最多偏多少, 斜向容許多少, 換成每個方向的容許範圍)"""
@@ -96,6 +99,23 @@ def untapped(F, C):
         m = next((m for m, d in DRILL.items() if abs(d-f['dims'][0][0]) < .006), None)
         if m: o.append(f'{f["name"]} 和 M{n_(m)} 的攻牙底孔一樣大。要攻牙就在 [[孔註]] 的「文」寫 M{n_(m)} 攻牙；不攻牙就在 [[孔註]] 寫「用途」，或在 [[配合]] 寫裝什麼')
     return list(dict.fromkeys(o))
+def dented(R):
+    """外形有沒有缺口：外圈比凸包小。折板從側面看的 L 形輪廓不算"""
+    area = lambda P: abs(sum(a[0]*b[1]-b[0]*a[1] for a, b in zip(P, P[1:]+P[:1])))/2; t = R.get('t') or 0
+    def hull(P):
+        P = sorted(set(P)); o = []
+        for Q in (P, P[::-1]):
+            h = []
+            for p in Q:
+                while len(h) > 1 and (h[-1][0]-h[-2][0])*(p[1]-h[-2][1])-(h[-1][1]-h[-2][1])*(p[0]-h[-2][0]) <= 0: h.pop()
+                h.append(p)
+            o += h[:-1]
+        return o
+    for f in R['faces'] if R['kind'] in ('plate', 'bent') else []:
+        P = [(round(g['a'][0], 4), round(g['a'][1], 4)) for g in f['loops'][0]]; s = sum(math.dist(a, b) for a, b in zip(P, P[1:]+P[:1]))
+        if len(P) > 3 and 2*area(P) > 1.5*t*s and area(hull(P))-area(P) > .5: return True
+    return False
+MORE = ('板厚', '缺口位置')
 COAT = '鍍|塗|漆|陽極|皮膜|coat|plat|anodi'
 def check(R, C):
     """回傳 (裝不起來, 廠商做不到, 待確認, 紀錄)"""
@@ -105,15 +125,16 @@ def check(R, C):
     for q in fits:
         f = next((f for f in F if match(q, f)), None)
         if f is None:
-            if norm(q.get('對象')) in ('孔位', '折彎角'): wait(f'{q["對象"]}的公差', f'寫了配合，但沒有寫{q["對象"]}公差，而且一般公差不管這一項，不能拿來當依據')
+            if norm(q.get('對象')) in MORE and str(q.get('不裝東西', '')).strip(): L.append(f'{q["對象"]}：{q["不裝東西"]}，不裝東西，不用查配合（{q.get("出處") or "沒寫出處"}）'); q.get('出處') or wait(f'{q["對象"]}的配合', '寫了「不裝東西」，沒有寫出處')
+            elif norm(q.get('對象')) in ('孔位', '折彎角', *MORE): wait(f'{q["對象"]}的公差', f'寫了配合，但沒有寫{q["對象"]}公差，而且一般公差不管這一項，不能拿來當依據')
             else: A.append(f'[[配合]]「{q.get("對象")}」在圖上找不到對應的孔或有公差的尺寸')
         elif '邊' in q and not (isnum(q['邊']) and any(x is not None and abs(x-q['邊']) < .006 for x, _, _ in f['dims'])): A.append(f'[[配合]]「{q["對象"]}」的 邊 = {q["邊"]}，{f["name"]} 沒有這個尺寸')
-        elif '方向' in q and (f['kind'] != '孔位' or q['方向'] not in WAY): A.append(f'[[配合]]「{q["對象"]}」的 方向 = {q["方向"]!r}，只有對象是孔位時能寫，而且要是 {"、".join(f"「{w}」" for w in WAY)} 其中一個')
+        elif '方向' in q and (f['kind'] not in PLACE or q['方向'] not in WAY): A.append(f'[[配合]]「{q["對象"]}」的 方向 = {q["方向"]!r}，只有對象是孔位、缺口位置時能寫，而且要是 {"、".join(f"「{w}」" for w in WAY)} 其中一個')
     if F and not C.get('加工法'): wait('加工法', '沒有寫加工法，沒辦法查廠商做不做得到（還沒向廠商確認）')
     for k in dict.fromkeys(f.get('by', f['kind']) for f in F):
         for m, v in broken(C, k): wait(f'{m} 的{k}能力', f'設定檔的「正負」寫 {v!r}，要是大於 0 的數字')
     for f in F:
-        nm = f['name'] if f['kind'] in ('孔徑', '孔位', '折彎角') else f'尺寸 {f["name"]}'; unit = '°' if f['kind'] == '折彎角' else ''; mine = [q for q in fits if match(q, f)]
+        nm = f['name'] if f['kind'] in ('孔徑', '孔位', '折彎角', *MORE) else f'尺寸 {f["name"]}'; unit = '°' if f['kind'] == '折彎角' else ''; mine = [q for q in fits if match(q, f)]
         if f.get('unclear'): wait(f'{nm}的公差', f'「{f["text"]}」分不清公差是哪一個尺寸的，圖上也會看不懂。兩個方向的孔在「文」寫成 28×(47 +0.1/0) 或 (28 ±0.1)×(47 ±0.1)'); L.append(f'{nm}：分不清公差屬於哪個尺寸，沒查'); continue
         by = f.get('by', f['kind']); cap = ability(C, by)      # 孔距是鑽孔、割孔的位置準不準，不是裁切長度
         if C.get('加工法') and not cap and not broken(C, by): seen.setdefault(('沒有', by), []).append(nm)
@@ -129,17 +150,17 @@ def check(R, C):
                 if own: wait(f'{who}的公差', f'「{f["text"]}」看不出上下偏差，沒辦法查')
                 elif gen or Q: wait(f'{who}的公差', f'一般公差「{gen}」查不到這個尺寸的值，沒辦法查')
                 L.append(f'{who}：看不出上下偏差，沒查'); continue
-            line = f'{who}：圖上 {show(b)}{unit}（{src}）'; size = lambda v: f'，也就是 {n_(x+v)}' if x is not None and f['kind'] == '孔徑' else ''; lim = None
+            line = f'{who}：圖上 {show(b)}{unit}（{src}）'; size = lambda v: f'，也就是 {n_(x+v)}' if x is not None and f['kind'] in ('孔徑', '板厚') else ''; lim = None
             if not Q:
                 if own: wait(f'{who}的配合', '圖上標了公差，沒有寫和什麼配合、容許多少，不知道裝不裝得起來')
                 elif f['kind'] == '孔徑' and not idle: free.append(who)
                 line += f'；{idle[0]["不裝東西"]}，不裝東西，不用查配合（{idle[0].get("出處", "")}）' if idle and not own else '；沒寫配合，沒查裝不裝得起來'
             for q in ok:
                 z = float(q['下']), float(q['上'])
-                if f['kind'] == '孔位' and '方向' not in q and not re.search('任[何意一]方向|不分方向', f['text']):      # 只比單一方向會漏掉斜的：左右、上下各 ±0.2，斜向會偏到 0.28
+                if f['kind'] in PLACE and '方向' not in q and not re.search('任[何意一]方向|不分方向', f['text']):      # 只比單一方向會漏掉斜的：左右、上下各 ±0.2，斜向會偏到 0.28
                     d, top, z = slant(b, z); lim = z if lim is None else (max(lim[0], z[0]), min(lim[1], z[1])); over = d > top+EPS; up = math.ceil(d*1000-EPS)/1000; e = math.floor(z[1]*100+EPS)/100 or math.floor(z[1]*1000+EPS)/1000
                     line += f'；左右、上下同時偏時，斜向最多偏 {n_(up)}，配合「{q["配合"]}」容許偏 {n_(top)}（{q["算法"]}；{q["出處"]}），'+('超出' if over else '裝得起來')
-                    if over: A.append(f'{who} 照{src} {show(b)}，左右、上下同時偏時，斜向會偏到 {n_(up)}，和「{q["配合"]}」配合最多只能偏 {n_(top)}。'+(f'左右、上下各要在 ±{n_(e)} 以內；做不到就把孔放大或改長圓孔' if e > 0 else '這是設計要改')+'。只有一個方向要對準，或容許值算的時候已含兩個方向同時偏，在這條配合寫 "方向"')
+                    if over: A.append(f'{who} 照{src} {show(b)}，左右、上下同時偏時，斜向會偏到 {n_(up)}，和「{q["配合"]}」配合最多只能偏 {n_(top)}。'+(f'左右、上下各要在 ±{n_(e)} 以內；'+('做不到就把孔放大或改長圓孔' if f['kind'] == '孔位' else '做不到就把缺口放大') if e > 0 else '這是設計要改')+'。只有一個方向要對準，或容許值算的時候已含兩個方向同時偏，在這條配合寫 "方向"')
                     continue
                 if '方向' in q: line += '；容許值是左右、上下各多少，算的時候已含兩個方向同時偏' if q['方向'] == EACH else f'；只查{q["方向"]}'
                 lim = z if lim is None else (max(lim[0], z[0]), min(lim[1], z[1])); low, high = b[0] < z[0]-EPS, b[1] > z[1]+EPS
@@ -160,7 +181,14 @@ def check(R, C):
         if k[0] == '沒有': wait(f'{k[1]}的加工能力', f'專案設定檔的 [加工能力] 沒有這個加工法的「{k[1]}」，不知道廠商做不做得到（還沒向廠商確認）：{v}')
         else: wait(f'{k[1]}的加工能力', f'{k[2][0]} 的{k[1]} ±{n_(k[2][1])} 是推估，還沒向廠商確認（{k[2][3]}）：{v}')
     if free: wait('沒寫配合的孔', '只靠一般公差，沒有查裝不裝得進去；要裝東西的孔請加 [[配合]]，走線、透氣這類不裝東西的在 [[配合]] 寫 "不裝東西"：'+'、'.join(dict.fromkeys(free)), False)
-    for x in untapped(F, C): wait(TAP, x, False)
+    for x in untapped(F, C): wait(TAP, x, False); P[-1]['提醒'] = True
+    said = [str(q.get('項目')) for q in C.get('待確認', [])]; asked = {norm(q.get('對象')) for q in fits}; note = [str(C['_val']('孔位公差') or ''), *[str(n.get('文')) for n in C.get('註記', [])]]; dent = dented(R)
+    if C['_val']('板厚公差') and R['kind'] == 'profile': A.append('寫了板厚公差，型材沒有板厚')
+    if C['_val']('缺口位置公差') and not dent and not any(g['k'] == 'arc' and g['ang'] > 3.1 for f in R['faces'] for g in f['loops'][0]): A.append('寫了缺口位置公差，3D 檔的外形沒有缺口')
+    if R['kind'] in ('plate', 'bent') and not C['_val']('板厚公差') and '板厚' not in asked and not any(re.search('厚', x) for x in said): wait('板厚的配合', '板厚可以差多少沒有查。板子要插進溝槽、夾在零件之間，或螺絲長度剛好時，寫 ["板厚公差"] 和 [[配合]]（對象 板厚）；厚一點、薄一點都沒關係就在 [[配合]] 寫 "不裝東西"', False)
+    if dent and not C['_val']('缺口位置公差') and '缺口位置' not in asked and not any('缺口' in x for x in said if '內角' not in x):
+        if any('缺口' in x and '±' in x for x in note): L.append('缺口位置：公差另外寫在註記，沒查裝不裝得起來')
+        else: wait('缺口位置的配合', '外形有缺口，缺口位置可以差多少沒有查，一般公差也不管位置。缺口要閃開或卡住別的零件時，寫 ["缺口位置公差"] 和 [[配合]]（對象 缺口位置）；旁邊沒有零件就在 [[配合]] 寫 "不裝東西"', False)
     surf = C.get('表面處理') if isinstance(C.get('表面處理'), dict) else {}
     if re.search(COAT, str(surf.get('值', '')), re.I) and surf.get('尺寸') not in ('處理前', '處理後') and any(o for f in F for *_, o in f['dims']): wait('公差是表面處理前還是處理後', f'「{surf["值"]}」有厚度，會讓孔變小、外形變大。在 ["表面處理"] 加 "尺寸" = "處理前" 或 "處理後"，會寫進圖上的註記')
     X = rest(R, C); L += [f'沒查的尺寸，{x}' for x in X]

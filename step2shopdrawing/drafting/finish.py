@@ -1,7 +1,7 @@
 """出圖和總檢查。由 Drawing.finish() 呼叫。任何一項不過，就只有「草稿」，沒有正式圖。"""
 import os, sys, json, math, re, ast, html, shutil, subprocess, time, pathlib
 from collections import Counter, defaultdict
-import pymupdf, check, tol, geom_pts, draftkit as K
+import pymupdf, check, tol, keydims, geom_pts, draftkit as K
 MM = 25.4/72; num = check.num; HERE = os.path.dirname(os.path.abspath(__file__)).replace("\\", "/")
 ALLOW = {"hybrid", "step2shopdrawing", "os", "sys", "json", "math", "pathlib"}
 def script(path):
@@ -372,7 +372,7 @@ def fold_dxf(D, R, fn, pdf):
 def todo(D, R):
     """程式自動列的待確認，加進設定檔的清單。回傳公差兩道檢查的結果"""
     C = D._C; C["待確認"] += [dict(項目="1:1 DXF 沒有沖孔", 說明="沖孔只寫在圖上，模型和 1:1 DXF 都沒有這些小孔", 擋加工=True)] if D._punch and not any("DXF" in q["說明"] and "沖孔" in q["說明"] for q in C["待確認"]) else []
-    a, b, P_, C["_tol"] = known(C, *tol.check(R, C)); C["_tol"] = [x.replace("D 形孔平邊到中心", "D 形孔平邊到對面") if any(r["t"] == "flat" and r["far"] for r in R["rec"]) else x for x in C["_tol"] or []]; C["待確認"] += auto(R, C, D._M)+P_+([dict(項目="圓角和缺口 R 的公差", 說明="ISO 2768:2026 已刪掉外圓角和倒角的公差表，內凹的圓弧還適不適用沒有查到，圖上沒有另外標")] if any(r["t"] in ("rad", "bend") for r in R["rec"]) else [])
+    C["_keybad"], k_, C["_key"] = keydims.check(R, C); a, b, P_, C["_tol"] = known(C, *tol.check(R, C)); P_ = P_+k_; C["_tol"] = [x.replace("D 形孔平邊到中心", "D 形孔平邊到對面") if any(r["t"] == "flat" and r["far"] for r in R["rec"]) else x for x in C["_tol"] or []]; C["待確認"] += auto(R, C, D._M)+P_+([dict(項目="圓角和缺口 R 的公差", 說明="ISO 2768:2026 已刪掉外圓角和倒角的公差表，內凹的圓弧還適不適用沒有查到，圖上沒有另外標")] if any(r["t"] in ("rad", "bend") for r in R["rec"]) else [])
     if D._M["kind"] == "bent": C["待確認"].append(dict(項目="1:1 DXF 不是展開圖", 說明="1:1 DXF 是折好後各面的視圖，不能直接切割。展開尺寸由廠商依折彎內 R 計算"))
     return a, b
 def inner(C, M):
@@ -394,7 +394,7 @@ def run(D, out=None):
     for e in (".pdf", ".png", ".dxf", "_圖紙.dxf", "_來源.md", "_待確認.md", "_sheet.svg"):      # 先拿掉舊的正式圖，免得沒過還被當成有效
         if os.path.exists(f(e)): os.remove(f(e))
     dx, pdf = f"{dr}/{no}_草稿.dxf", f"{dr}/{no}_草稿.pdf"; D._sh.save(dx, pdf); R = record(D); J = {}
-    J["畫圖腳本"] = script(D._me); J["裝得起來"], J["廠商做得到"] = todo(D, R); J["出處"] = C["_err"]+[f"[[特別公差]] {q['尺寸']} 沒有標在圖上" for q in C.get("特別公差", []) if id(q) not in D._used]
+    J["畫圖腳本"] = script(D._me); J["裝得起來"], J["廠商做得到"] = todo(D, R); J["關鍵尺寸"] = C["_keybad"]; J["出處"] = C["_err"]+[f"[[特別公差]] {q['尺寸']} 沒有標在圖上" for q in C.get("特別公差", []) if id(q) not in D._used]
     J["照圖重建零件"], worst = rebuilt(D, R); J["尺寸量測"] = measured(D); J["圖框內"] = frame(D); J["型材"] = stocked(D); J["鏡像件"] = pair(D); J["相同組數"] = groups(D); J["沖孔示意"] = punch(D, pdf); check.cfg.cite(str(((C.get("沖孔") or {}).get("範圍") or {}).get("出處", "")), C["_err"], C["_root"]); J["孔代號"] = codes(D, R, letters(pdf)); J["輪廓"] = outline(D, pdf); J["字"] = words(D, pdf); J["版面"] = layout(D, pdf); J["標題欄"] = check.titles(R, {}); J["對話文字"] = check.talk(R)
     if D._M["kind"] == "bent": J["折彎"] = folds(D, D.R)+inner(C, D._M)
     if D._M["kind"] == "bent" and not any(v.iso for v in D.V): J["視圖"] = ["折板要放一個立體圖（iso），才不會折反"]
@@ -417,5 +417,5 @@ def run(D, out=None):
     print("  視圖位置："+"；".join(f"{v.letter or v.name} x {v.box[0]:.0f}–{v.box[2]:.0f} y {v.box[1]:.0f}–{v.box[3]:.0f}" for v in D.V))
     for x in crossing(D)+cross_dims(D): print("  ！看圖時注意："+x)
     if must: print("  ？還沒定案："+"、".join(must))
-    [print("  ！提醒："+q["說明"]) for q in C["待確認"] if q["項目"] == tol.TAP]
+    [print("  ！提醒："+q["說明"]) for q in C["待確認"] if q.get("提醒")]
     print("  圖："+(f(".pdf") if ok else pdf)); return ok

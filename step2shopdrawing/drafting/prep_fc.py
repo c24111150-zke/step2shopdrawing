@@ -122,7 +122,7 @@ def model(C):
         if not C.get("型材", {}).get("斷面") and len(S) == 1:
             wall = P.tube_wall(R["section"])
             if not wall and not C["_stock"]: raise P.Fail("型材斷面不是等壁厚的方管，尺寸標不全。買現成型材就在設定檔寫 [型材] 和型號出處")
-    else: raise P.Fail(f"零件類型「{kind}」檢查程式還不支援（只支援平板、直角折板、有孔的定長型材）")
+    else: raise P.Fail(P.ODD.get(kind, P.ODD["unknown"]))
     lost = [q["孔"] for q in C.get("孔註", []) if q["孔"] not in {f.get("noted") for p in pan for f in p["feat"]}]
     if lost: raise P.Fail("設定檔的 [[孔註]] 在零件上找不到對應的孔："+"、".join(lost))
     b = whole.BoundBox
