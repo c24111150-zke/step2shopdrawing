@@ -20,7 +20,7 @@ ok("規格沒齊：連帶要問的第一次就列出來", t.count("一起問："
 rc, t = show(); ok("規格沒齊：review 不印審查單", rc == 1 and "規格沒齊" in t and '"部分"' not in t and all(m in t for m in must), t); ok("--anyway 可以先審", part(show("--anyway")[1]) == "一")
 # 補齊：公差、配合、加工能力都給測試值
 t = rd(T); fit = lambda o, a, b: f'\n[["配合"]]\n"對象" = "{o}"\n"配合" = "測試件"\n"下" = {a}\n"上" = {b}\n"算法" = "測試用"\n"出處" = "測試用"\n'; val = lambda k, v: f'\n["{k}"]\n"值" = "{v}"\n"出處" = "測試用"\n'
-t = t[:t.index('[["待確認"]]')].replace('step = "TRY-05.step"\n', 'step = "TRY-05.step"\n"加工法" = "測試"\n')+val("孔位公差", "±0.3")+val("表面處理", "不處理")+val("折彎內R", "3")+val("折彎角公差", "±1°")+"".join(fit(o, -.3, .3) for o in ("Ø4.5", "Ø5.5", "Ø6.6", "Ø9", "孔位"))+fit("折彎角", -1, 1); wr(T, t)
+t = t[:t.index('[["待確認"]]')].replace('step = "TRY-05.step"\n', 'step = "TRY-05.step"\n"加工法" = "測試"\n')+val("孔位公差", "±0.3")+val("表面處理", "不處理")+val("折彎內R", "3")+val("折彎角公差", "±1°")+"".join(fit(o, -.3, .3) for o in ("Ø4.5", "Ø5.5", "Ø6.6", "Ø9"))+fit("孔位", -.5, .5)+fit("折彎角", -1, 1); wr(T, t)
 wr(P, rd(P)+"".join(f'\n["加工能力"."測試"."{k}"]\n"正負" = {v}\n"來源" = "廠商"\n"出處" = "測試用"\n' for k, v in (("孔徑", .05), ("孔位", .1), ("外形", .1), ("折彎角", .5))))
 full = rd(T); i = full.index('\n["孔位公差"]'); wr(T, full[:i]+full[full.index('\n["', i+3):]+'\n[["待確認"]]\n"項目" = "孔位公差"\n"說明" = "晚點再問"\n'); rc, t = spec(); ok("孔位公差寫成不擋加工的待確認：一樣算規格沒齊", rc == 1 and "孔位公差" in t, t)
 i = full.index('\n["表面處理"]'); wr(T, full[:i]+full[full.index('\n["', i+3):]+'\n[["待確認"]]\n"項目" = "表面處理"\n"說明" = "晚點再問"\n'); rc, t = spec(); ok("表面處理寫成不擋加工的待確認：一樣算規格沒齊", rc == 1 and "表面處理" in t, t); wr(T, full)
@@ -65,6 +65,7 @@ basis("需求多寫一件別的零件", "需求.md", lambda: wr(R_, rd(R_)+"另�
 def spoil(): L = rd(R_).split("\n"); i = next(i for i, x in enumerate(L) if "2 件" in x); L[i] += "（作廢，改 4 件）"; wr(R_, "\n".join(L))
 basis("引用的那行後面加了作廢", "需求.md", spoil); draw(); t = show()[1]; ok("引用的那行改過：重出後整張重審", part(t) == "一" and "出處引用的那幾行" in t and not free(), t)
 basis("專案設定檔不見了", "step2shopdrawing.toml", lambda: os.remove(P)); wr(P, prj)
+back(); r = json.load(open(W+"/out/結果.json", encoding="utf-8")); [q["basis"].update({"公差檢查的規則": "舊的"}) for q in r]; wr(W+"/out/結果.json", json.dumps(r, ensure_ascii=False)); st = cli("review", "--status")[1]; ok("公差檢查的規則改過：照舊規則判過的圖要重出", not free() and "公差檢查的規則 改過" in st, st)
 back(); r = json.load(open(W+"/out/結果.json", encoding="utf-8")); [q.pop("basis", None) for q in r]; wr(W+"/out/結果.json", json.dumps(r, ensure_ascii=False)); st = cli("review", "--status")[1]; ok("舊版出的圖沒有記依據：要重出", not free() and "要重出" in st, st)
 shutil.rmtree(W, ignore_errors=True) if not bad else print("檔案留在", W)      # 每次跑用自己的資料夾，同時跑兩份不會互相蓋
 print("\n全部通過" if not bad else f"\n{len(bad)} 項沒過："+"、".join(bad)); sys.exit(1 if bad else 0)

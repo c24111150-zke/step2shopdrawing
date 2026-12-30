@@ -21,9 +21,10 @@ fit = lambda o, lo, hi: f'\n[["配合"]]\n"對象" = "{o}"\n"配合" = "測試�
 P = W+'/step2shopdrawing.toml'; p0 = open(P, encoding='utf-8').read(); ab = lambda src, **k: open(P, 'w', encoding='utf-8').write(p0+''.join(f'\n["加工能力"."銑"."{a}"]\n"正負" = {v}\n"來源" = "{src}"\n"出處" = "測試用"\n' for a, v in k.items()))
 s0 = s; put = lambda x: open(T, 'w', encoding='utf-8').write(x); st = lambda: (cli('check', T), res()['MNT-04'])[1]
 put(s0); cli(T); r = st(); ok('沒寫加工法和配合：待確認並擋加工，不是失敗', r['status'] == '待確認' and '加工法' in r['must'] and '孔位的配合' in r['must'], str(r['must']))
-s = s0.replace('step = "MNT-04.step"\n', 'step = "MNT-04.step"\n"加工法" = "銑"\n')+fit('孔位', -.25, .25)+fit('Ø8.5', -.05, .3); assert '"加工法"' in s
+s = s0.replace('step = "MNT-04.step"\n', 'step = "MNT-04.step"\n"加工法" = "銑"\n')+fit('孔位', -.3, .3)+fit('Ø8.5', -.05, .3); assert '"加工法"' in s
 put(s); ab('推估', 孔徑=.1, 孔位=.1, 外形=.2); r = st(); ok('能力是推估：待確認並擋加工', r['status'] == '待確認' and '孔徑的加工能力' in r['must'], str(r))
 ab('廠商', 孔徑=.15, 孔位=.1, 外形=.2); r = st(); ok('+0.2/0 比廠商的 ±0.15 窄：失敗', r['status'] == '失敗' and r['checks']['廠商做得到'], str(r))
+put(s.replace(fit('孔位', -.3, .3), fit('孔位', -.25, .25))); r = st(); ok('孔位左右、上下都合格，斜向超出：失敗', r['status'] == '失敗' and '斜向' in str(r['checks']['裝得起來']), str(r))
 ab('廠商', 孔徑=.1, 孔位=.1, 外形=.2); put(s+fit('Ø5.5', -.05, .3)); r = st(); ok('一般公差的孔不符合配合：失敗', r['status'] == '失敗' and 'Ø5.5' in str(r['checks']['裝得起來']), str(r))
 open(T, 'w', encoding='utf-8').write(s)
 rc, t = cli(T); ok('全部填好就通過', res()['MNT-04']['status'] == '通過', t); ok('公差檢查寫進來源檔', '## 公差檢查' in open(O+'/MNT-04/MNT-04_來源.md', encoding='utf-8').read())

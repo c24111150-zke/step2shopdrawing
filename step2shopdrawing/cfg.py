@@ -27,8 +27,8 @@ def lines(c, notes=False):
         f = f'{c["_root"]}/{m[1]}'; o |= {f'{m[1]}：{x.strip()}' for x in (open(f, encoding='utf-8-sig', errors='replace').read().split('\n') if os.path.isfile(f) else []) if any(q in x for q in re.findall(r'「([^」]+)」', m[2]))}
     return '\n'.join(sorted(o))
 def basis(c):
-    """圖的依據和雜湊值：出圖時記下，放行前再比一次。專案設定檔、零件旁邊的需求檔、斷面檔比整份；出處引用的檔可能好幾件共用，只比引用到的那幾行"""
-    d, x = c['_path'].rsplit('/', 1)[0], (c.get('型材') or {}).get('斷面'); P = {PROJECT: f'{c["_root"]}/{PROJECT}', '需求.md': d+'/需求.md', '需求.txt': d+'/需求.txt', **({x: f'{d}/{x}'} if x else {})}
+    """圖的依據和雜湊值：出圖時記下，放行前再比一次。專案設定檔、零件旁邊的需求檔、斷面檔比整份；出處引用的檔可能好幾件共用，只比引用到的那幾行。公差檢查的規則改過，照舊規則判過的圖也要重出"""
+    d, x = c['_path'].rsplit('/', 1)[0], (c.get('型材') or {}).get('斷面'); P = {PROJECT: f'{c["_root"]}/{PROJECT}', '需求.md': d+'/需求.md', '需求.txt': d+'/需求.txt', **({x: f'{d}/{x}'} if x else {}), '公差檢查的規則': os.path.dirname(os.path.abspath(__file__))+'/tol.py'}
     return {**{k: hashlib.sha256(open(p, 'rb').read()).hexdigest() for k, p in P.items() if os.path.isfile(p)}, '出處引用的原文': hashlib.sha256(lines(c, True).encode()).hexdigest()}
 METAL = re.compile('鋁|鋼|鐵|銅'); VALUES = ('件數', '材料', '一般公差'); TITLE = {'圖名': 'title', '件數': 'supplementary_title_1', '材料': 'part_material', '一般公差': 'general_tolerances', '日期': 'date_of_issue', '繪圖': 'creator', '單位': 'legal_owner_2'}
 TEACH = (('教廠商怎麼做', '裝夾|退火|降溫|先(?:切|鑽|銑|折|裁)|再(?:切|鑽|銑|折|裁|量)|(?:切割|鑽孔|折彎|加工)後再|刀具|對位|另外加工|雷射切|雷切|水刀|銑床|鋸切|鉸孔|刮刀|銼刀|砂紙|卡尺|三次元|投影機|塞規|用[^，。；]{1,8}量|板金廠|廠商決定'),
