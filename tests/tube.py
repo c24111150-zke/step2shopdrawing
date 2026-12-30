@@ -41,7 +41,7 @@ t = out("-c", cl); ok("剖面切過只穿一面的孔：畫一條中心線", "�
 t = out("-m", "step2shopdrawing.drafting", "survey", "TRY-03.toml"); ok("survey 說出正對有孔那一面的寫法", 'front="-Z", right="+X"' in t, t)
 t = out("-c", "import step2shopdrawing.recheck as r; a, b = r.part('TRY-03.toml'), r.part('TRY-03.toml', True); print('看圖' in a, '看圖' in b)"); ok("看圖方向只給畫圖的人，試讀單不寫", "False True" in t, t)
 # 有的孔兩面都穿、有的只穿一面：要看得到全部孔的那一面；兩面各有對方沒有的孔，直接說不支援，不能默默漏掉
-sys.path.insert(0, H+"/../step2shopdrawing"); import env; MK = r"""import sys, FreeCAD, Part; V = FreeCAD.Vector
+sys.path.insert(0, H+"/../step2shopdrawing"); import env; MK = r"""import FreeCAD, Part, sys; V = FreeCAD.Vector
 def tube(n, *C):      # 40×40×2，長 300 沿 Y，孔沿 X。C：(直徑或 0＝長圓孔, Y, 哪一面)
     s = Part.makeBox(40, 300, 40).cut(Part.makeBox(36, 302, 36, V(2, -1, 2)))
     for d, y, w in C: x, L = dict(兩=(-1, 42), 大=(30, 12), 小=(-2, 12))[w]; s = s.cut(Part.makeCylinder(d/2, L, V(x, y, 20), V(1, 0, 0)) if d else Part.makeBox(L, 20, 6, V(x, y, 17)))

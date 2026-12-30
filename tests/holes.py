@@ -3,8 +3,8 @@ import json, os, shutil, subprocess, sys
 from concurrent.futures import ThreadPoolExecutor as Pool
 sys.stdout.reconfigure(encoding="utf-8"); H = os.path.dirname(os.path.abspath(__file__)).replace("\\", "/"); W = H+"/_tmp/holes"; shutil.rmtree(W, ignore_errors=True); os.makedirs(W); bad = []; E = dict(os.environ, PYTHONIOENCODING="utf-8", PYTHONPATH=H+"/..")
 def ok(name, c, t=""): print("✓" if c else "✗", name, "" if c else "\n"+str(t)[-900:]); bad.extend([] if c else [name])
-sys.path[:0] = [H+"/../step2shopdrawing", H+"/../step2shopdrawing/drafting"]; import env
-MK = r"""import sys, math, FreeCAD, Part; V = FreeCAD.Vector; X, Y, Z = V(1, 0, 0), V(0, 1, 0), V(0, 0, 1); box = lambda a, b, c, *p: Part.makeBox(a, b, c, V(*p))
+sys.path[:0] = [H+"/../step2shopdrawing", H+"/../step2shopdrawing/drafting"]; import env      # MK 裡 FreeCAD 要最先匯入：26.3 會清掉在它之前匯入的名稱
+MK = r"""import FreeCAD, Part, sys, math; V = FreeCAD.Vector; X, Y, Z = V(1, 0, 0), V(0, 1, 0), V(0, 0, 1); box = lambda a, b, c, *p: Part.makeBox(a, b, c, V(*p))
 cyl = lambda d, h, p, a=Z: Part.makeCylinder(d/2, h, V(*p), a); cone = lambda d1, d2, h, p, a=Z: Part.makeCone(d1/2, d2/2, h, V(*p), a)
 def save(n, s): s = s.removeSplitter(); assert len(s.Solids) == 1 and s.isValid(), n; s.Solids[0].exportStep(sys.argv[1]+"/"+n+".step")
 def prism(P, h): return Part.Face(Part.makePolygon([V(*p) for p in P+P[:1]])).extrude(h)
