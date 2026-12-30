@@ -299,7 +299,7 @@ def one(c, out, work):
     if not R['ok']: K['排版'] = R['errors']; r['status'] = '失敗'; return r
     J = json.load(open(w+'/render.json', encoding='utf-8')) if os.path.exists(w+'/render.json') else dict(error='FreeCAD 沒有回應')
     if 'error' in J: K['出圖'] = [J['error'].strip().split('\n')[-1]]; r['status'] = '失敗'; return r
-    K['裝得起來'], K['廠商做得到'], P_, C['_tol'] = tol.check(R, C); K['關鍵尺寸'], k_, C['_key'] = keydims.check(R, C); C['待確認'] += auto(R, C)+P_+k_
+    K['裝得起來'], K['廠商做得到'], P_, C['_tol'] = tol.check(R, C); K['關鍵尺寸'], C['_key'] = keydims.check(R, C); C['待確認'] += auto(R, C)+P_
     if '折彎內R' in C and R['kind'] == 'bent': K['折彎內 R'] = [f'設定檔寫 {C["折彎內R"]["值"]}，模型是 {num(q["r"])}' for q in R['rec'] if q['t'] == 'bend' and str(C['折彎內R']['值']).lstrip('R') != num(q['r'])]
     r['hint'] = [q['說明'] for q in C['待確認'] if q.get('提醒')]; r['pending'] = [q['項目'] for q in C['待確認']]; r['must'] = [q['項目'] for q in C['待確認'] if q.get('擋加工')]; R['blank'] = C['_blank']
     R['notes'] = C.get('註記', []); R['qty'] = C['件數']['值']; R['explained'] = [r_['val'] for r_ in R['rec'] if r_['t'] == 'flat']+[m['直徑'] for m in C.get('改形', []) if '直徑' in m]

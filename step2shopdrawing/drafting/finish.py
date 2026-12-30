@@ -372,7 +372,7 @@ def fold_dxf(D, R, fn, pdf):
 def todo(D, R):
     """程式自動列的待確認，加進設定檔的清單。回傳公差兩道檢查的結果"""
     C = D._C; C["待確認"] += [dict(項目="1:1 DXF 沒有沖孔", 說明="沖孔只寫在圖上，模型和 1:1 DXF 都沒有這些小孔", 擋加工=True)] if D._punch and not any("DXF" in q["說明"] and "沖孔" in q["說明"] for q in C["待確認"]) else []
-    C["_keybad"], k_, C["_key"] = keydims.check(R, C); a, b, P_, C["_tol"] = known(C, *tol.check(R, C)); P_ = P_+k_; C["_tol"] = [x.replace("D 形孔平邊到中心", "D 形孔平邊到對面") if any(r["t"] == "flat" and r["far"] for r in R["rec"]) else x for x in C["_tol"] or []]; C["待確認"] += auto(R, C, D._M)+P_+([dict(項目="圓角和缺口 R 的公差", 說明="ISO 2768:2026 已刪掉外圓角和倒角的公差表，內凹的圓弧還適不適用沒有查到，圖上沒有另外標")] if any(r["t"] in ("rad", "bend") for r in R["rec"]) else [])
+    C["_keybad"], C["_key"] = keydims.check(R, C); a, b, P_, C["_tol"] = known(C, *tol.check(R, C)); C["_tol"] = [x.replace("D 形孔平邊到中心", "D 形孔平邊到對面") if any(r["t"] == "flat" and r["far"] for r in R["rec"]) else x for x in C["_tol"] or []]; C["待確認"] += auto(R, C, D._M)+P_+([dict(項目="圓角和缺口 R 的公差", 說明="ISO 2768:2026 已刪掉外圓角和倒角的公差表，內凹的圓弧還適不適用沒有查到，圖上沒有另外標")] if any(r["t"] in ("rad", "bend") for r in R["rec"]) else [])
     if D._M["kind"] == "bent": C["待確認"].append(dict(項目="1:1 DXF 不是展開圖", 說明="1:1 DXF 是折好後各面的視圖，不能直接切割。展開尺寸由廠商依折彎內 R 計算"))
     return a, b
 def inner(C, M):

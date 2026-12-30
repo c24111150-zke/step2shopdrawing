@@ -1,4 +1,4 @@
-"""關鍵尺寸：需求、型錄寫的尺寸，拿去和 3D 檔比。圖是照 3D 檔畫的，3D 檔畫錯時其他檢查都看不出來。
+"""關鍵尺寸：需求、型錄寫的尺寸，拿去和 3D 檔比。3D 檔不是標準時才要填（照型錄重畫的、別人給的）。
 設定檔寫 [[關鍵尺寸]]：量、值、出處；位置從外形最小邊量，寫 "從" = "大端" 就從另一邊量。值寫成清單時，那種孔的位置要全部相同；只寫一個數字時，有一個孔在那裡就算對。"""
 import math, re
 EPS = .01; AX = 'XYZ'
@@ -49,7 +49,7 @@ def one(R, q):
     else: raise ValueError(HOW)
     return have, len(L) == 1 and abs(L[0]-have[0]) < EPS
 def check(R, C):
-    """回傳 (不符, 待確認, 紀錄)"""
+    """回傳 (不符, 紀錄)。沒填就不比，也不提醒：3D 檔本身就是標準時，不用填"""
     A = []; L = []; K = C.get('關鍵尺寸') or []
     for q in K if isinstance(K, list) else [K]:
         if not isinstance(q, dict): A.append('關鍵尺寸要寫成 [["關鍵尺寸"]] 段落，裡面有 量、值、出處'); continue
@@ -59,5 +59,4 @@ def check(R, C):
         h = '、'.join(map(n_, have)) or '（沒有）'
         if ok: L.append(f'{tidy(q["量"])}：{s}，和 3D 檔相同（{q.get("出處", "")}）')
         else: A.append(f'{w}應該是 {s}（{q.get("出處", "")}），3D 檔是 {h}。先確認哪一邊錯，不要自己改設定檔')
-    P = [] if K else [dict(項目='關鍵尺寸', 說明='沒有填 [["關鍵尺寸"]]，3D 檔畫錯時查不出來。問使用者 3 到 5 個一定要對的尺寸，例如外形、孔的位置和孔數，值要來自需求或型錄，不能從 3D 檔量', 擋加工=False, 提醒=True)]
-    return A, P, L
+    return A, L

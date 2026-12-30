@@ -1,4 +1,4 @@
-"""關鍵尺寸、板厚和缺口位置的測試：python tests/keydims.py。3D 檔和需求不符就不能出圖；板厚、缺口位置裝不起來要擋；沒填只提醒。"""
+"""關鍵尺寸、板厚和缺口位置的測試：python tests/keydims.py。3D 檔和需求不符就不能出圖；板厚、缺口位置裝不起來要擋；沒填就不提。"""
 import glob, json, os, shutil, subprocess, sys
 from concurrent.futures import ThreadPoolExecutor as Pool
 sys.stdout.reconfigure(encoding="utf-8"); H = os.path.dirname(os.path.abspath(__file__)).replace("\\", "/"); W = H+"/_tmp/keydims"; shutil.rmtree(W, ignore_errors=True); os.makedirs(W); bad = []; E = dict(os.environ, PYTHONIOENCODING="utf-8", PYTHONPATH=H+"/.."); X = H+"/../examples"
@@ -18,12 +18,12 @@ def part(sign=1, outer=OUT):      # sign=-1：視圖左右相反，座標要換�
     return dict(kind="plate", t=3.0, wall=None, stock=False, bbox=[240., 150., 3.], faces=[dict(w=240., h=150., ax=[(0, sign), (1, 1)], loops=[outer]+L)], rec=[])
 def look(R, *Q): return keydims.check(R, {"關鍵尺寸": [{"量": a, "值": v, "出處": "測試用", **(o[0] if o else {})} for a, v, *o in Q]})
 for s in (1, -1):
-    R = part(s); a, p, l = look(R, ("外形 X", 240), ("外形 Y", 150), ("板厚", 3), ("孔 Ø4.2 X", [60, 103, 141]), ("孔 Ø5.5 Y", [12, 138]), ("孔數 Ø5.5", 4), ("孔距 Ø5.5 X", 216), ("孔 50×30 X", 105), ("孔 Ø4.2 X", 99, {"從": "大端"})); ok(f"都對就通過，並記錄比了哪些（視圖方向 {s}）", not a and not p and len(l) == 9, a)
-    for q, w in ((("孔 Ø4.2 X", [60, 100, 141]), "103"), (("孔 Ø4.2 X", 100), "103"), (("外形 X", 241), "240"), (("板厚", 2), "3"), (("孔數 Ø5.5", 5), "4"), (("孔距 Ø5.5 X", 217), "216"), (("孔 50×30 Y", 76), "75"), (("孔 Ø4.2 X", 60, {"從": "大端"}), "99")): a, p, l = look(R, q); ok(f"{q[0]} 填 {q[1]}：抓到不符，說出 3D 檔是多少（{s}）", len(a) == 1 and w in a[0] and str(q[1]).strip("[]").split(",")[-1].strip() in a[0], a)
+    R = part(s); a, l = look(R, ("外形 X", 240), ("外形 Y", 150), ("板厚", 3), ("孔 Ø4.2 X", [60, 103, 141]), ("孔 Ø5.5 Y", [12, 138]), ("孔數 Ø5.5", 4), ("孔距 Ø5.5 X", 216), ("孔 50×30 X", 105), ("孔 Ø4.2 X", 99, {"從": "大端"})); ok(f"都對就通過，並記錄比了哪些（視圖方向 {s}）", not a and len(l) == 9, a)
+    for q, w in ((("孔 Ø4.2 X", [60, 100, 141]), "103"), (("孔 Ø4.2 X", 100), "103"), (("外形 X", 241), "240"), (("板厚", 2), "3"), (("孔數 Ø5.5", 5), "4"), (("孔距 Ø5.5 X", 217), "216"), (("孔 50×30 Y", 76), "75"), (("孔 Ø4.2 X", 60, {"從": "大端"}), "99")): a, l = look(R, q); ok(f"{q[0]} 填 {q[1]}：抓到不符，說出 3D 檔是多少（{s}）", len(a) == 1 and w in a[0] and str(q[1]).strip("[]").split(",")[-1].strip() in a[0], a)
 R = part(); a = look(R, ("孔 Ø9 X", 10))[0]; ok("沒有這種孔：列出有哪些", len(a) == 1 and "Ø4.2" in a[0] and "Ø5.5" in a[0], a)
 for q in (("寬度", 240), ("孔 Ø4.2", 60), ("外形 X", "240"), ("外形 X", []), ("外形 X", True)): a = look(R, q)[0]; ok(f"寫法不對要說：{q}", len(a) == 1 and "關鍵尺寸" in a[0], a)
 ok("孔 φ4.2 X、孔 50x30 X 這種打法也認得", not look(R, ("孔 φ4.2  X", 60), ("孔 50x30 X", 105), ("外形x", 240))[0]); ok("方孔的長寬寫反也認得", not look(R, ("孔 30×50 X", 105))[0])
-a, p, l = keydims.check(R, {}); ok("沒填關鍵尺寸：只提醒，不擋加工", not a and len(p) == 1 and not p[0]["擋加工"] and p[0].get("提醒"), p)
+ok("沒填關鍵尺寸：不比，也不提", keydims.check(R, {}) == ([], []))
 # 板厚、缺口位置的公差檢查
 def T(outer=OUT, thick=None, notch=None, fits=(), cap=None, notes=(), pos="±0.1", kind="plate", wait=()):
     C = {"一般公差": {"值": "ISO 2768:2026-m"}, "加工法": "雷切", "孔位公差": {"值": pos}, "配合": [{"對象": "孔位", "不裝東西": "測試", "出處": "測試用"}, *fits], "註記": [dict(文=n, 出處="x") for n in notes], "待確認": [dict(項目=w, 說明="x") for w in wait], "_ability": {"雷切": {k: {"正負": v, "來源": "廠商", "出處": "測試用"} for k, v in (cap or dict(孔位=.1, 板厚=.1, 外形=.1)).items()}}}
@@ -52,6 +52,7 @@ a, b, m, w, l = T(thick="±0.1", kind="profile", fits=[F("板厚", -1, .1)]); ok
 FX = {}; src = open(X+"/drafting/TRY-04/TRY-04.toml", encoding="utf-8").read()
 def drafting(n, more): d = f"{W}/{n}"; shutil.copytree(X+"/drafting/TRY-04", d, ignore=shutil.ignore_patterns("_work", "out")); open(d+"/TRY-04.toml", "a", encoding="utf-8", newline="\n").write(more); rc, t = py(d, "TRY-04_draw.py"); f = d+"/out/結果.json"; s = py(d, "-m", "step2shopdrawing.drafting", "spec", "TRY-04.toml")[1]; m = d+"/out/TRY-04/TRY-04_來源.md"; return json.load(open(f, encoding="utf-8"))[0] if os.path.exists(f) else {}, t, s, open(m, encoding="utf-8").read() if os.path.exists(m) else ""
 def auto(n, more): d = f"{W}/{n}"; os.makedirs(d); [shutil.copy(f"{X}/{f}", d) for f in ("MNT-04.step", "MNT-04.toml", "需求_MNT-04.md", "step2shopdrawing.toml")]; open(d+"/MNT-04.toml", "a", encoding="utf-8", newline="\n").write(more); rc, t = py(d, "-m", "step2shopdrawing", "MNT-04.toml"); m = d+"/out/MNT-04/MNT-04_來源.md"; return json.load(open(d+"/out/結果.json", encoding="utf-8"))[0], t, "", open(m, encoding="utf-8").read() if os.path.exists(m) else ""
+left = lambda n: [f for f in glob.glob(f"{W}/{n}/out/*/*_待確認.md") if "關鍵尺寸" in open(f, encoding="utf-8").read()]
 HOLES = [20, 180, 340]; both = val("板厚公差", "±0.1")+idle("板厚")
 J = {"混合錯": (drafting, key(("外形 X", 999))), "混合對": (drafting, key(("外形 X", None))+both), "混合沒填": (drafting, ""), "自動錯": (auto, key(("孔 Ø8.5 X", [20, 183, 340]))), "自動對": (auto, key(("孔 Ø8.5 X", HOLES), ("孔數 Ø8.5", 6))+both), "自動沒填": (auto, ""), "拿3D當出處": (auto, key(("外形 X", 360, "從 3D 檔量的"))), "沒出處": (auto, key(("外形 X", 360, "")))}
 rc, t = py(X+"/drafting/TRY-04", "-c", "import sys, step2shopdrawing as s; sys.path[:0] = [s.__path__[0], s.__path__[0]+'/drafting']; import hybrid as Y; print('大小', Y.prepare('TRY-04.toml', {})[1]['model']['bbox'][0])"); size = float(t.split("大小")[1].split()[0]); J["混合對"] = (drafting, key(("外形 X", size))+both)
@@ -59,10 +60,10 @@ os.makedirs(W+"/全部"); [shutil.copy(f, W+"/全部") for f in glob.glob(H+"/*.
 with Pool(6) as ex: c = ex.submit(py, W+"/全部", "-m", "step2shopdrawing", ".", "--plan-only", "--jobs", "3"); Z = dict(zip(J, ex.map(lambda k: J[k][0](k, J[k][1]), J))); c.result()
 r, t, s, m = Z["混合錯"]; ok("混合製圖：不符就失敗，沒有正式圖；規格檢查在出圖前就說", r.get("status") == "失敗" and "999" in str(r["checks"].get("關鍵尺寸")) and not os.path.exists(W+"/混合錯/out/TRY-04/TRY-04.pdf") and "999" in s, t+s)
 r, t, s, m = Z["混合對"]; ok("混合製圖：符合就照常出圖，來源檔記下比過的尺寸，板厚公差印在註記", r.get("status") in ("通過", "待確認") and "## 關鍵尺寸" in m and "板厚公差 ±0.1" in m, t+m)
-r, t, s, m = Z["混合沒填"]; ok("混合製圖：沒填只提醒", r.get("status") != "失敗" and "關鍵尺寸" in s and "關鍵尺寸" not in r["must"], t+s)
+r, t, s, m = Z["混合沒填"]; ok("混合製圖：沒填照常出圖，畫面和檔案都不提", r.get("status") in ("通過", "待確認") and "關鍵尺寸" not in t+s+m and not left("混合沒填"), t+s)
 r, t, s, m = Z["自動錯"]; ok("全自動：不符就失敗，說出 3D 檔是多少", r["status"] == "失敗" and "180" in str(r["checks"].get("關鍵尺寸")) and "183" in str(r["checks"]["關鍵尺寸"]), t)
 r, t, s, m = Z["自動對"]; ok("全自動：符合就照常出圖，板厚公差印在註記", r["status"] != "失敗" and "## 關鍵尺寸" in m and "板厚公差 ±0.1" in m, t+m)
-r, t, s, m = Z["自動沒填"]; ok("全自動：沒填只提醒", r["status"] != "失敗" and "關鍵尺寸" in t and "關鍵尺寸" not in r["must"], t)
+r, t, s, m = Z["自動沒填"]; ok("全自動：沒填照常出圖，畫面和檔案都不提", r["status"] != "失敗" and "關鍵尺寸" not in t+m and not left("自動沒填"), t)
 r, t, s, m = Z["拿3D當出處"]; ok("出處寫 3D 檔：不收，等於自己比自己", r["status"] == "失敗" and "3D 檔" in t and "出處" in t, t); r, t, s, m = Z["沒出處"]; ok("關鍵尺寸沒寫出處：失敗", r["status"] == "失敗" and "沒有寫出處" in t, t)
 # 每一種範例：從圖面資料數出來的孔，和程式標的數量一樣
 P = glob.glob(W+"/全部/out/_work/*/plan.json"); ok("範例都有排版資料", len(P) >= 9, P)
