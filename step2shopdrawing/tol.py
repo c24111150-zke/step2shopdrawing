@@ -82,7 +82,7 @@ def rest(R, C):
             if not pos: put('孔心位置', r['text'])
         elif t == 'lin' and not any(abs(v-x) < .006 for x in [*R['bbox'], *sp]): put('輪廓、開口、缺口的位置和深度', r['text'])
     return [f'{k}：'+'、'.join(dict.fromkeys(v)) for k, v in G.items()]
-WAY = ('左右', '上下', '前後')
+EACH = '左右、上下各'; WAY = ('左右', '上下', '前後', EACH)      # EACH：容許值算的時候兩個方向已經一起偏，寫的是每個方向各多少
 def slant(b, z):
     """孔位的公差是左右、上下各多少，兩個方向會同時偏。回傳 (斜向最多偏多少, 斜向容許多少, 換成每個方向的容許範圍)"""
     d = math.sqrt(2)*max(-b[0], b[1]); r = min(-z[0], z[1]); e = max(r, 0)/math.sqrt(2); return d, r, (-e, e)
@@ -98,7 +98,7 @@ def check(R, C):
             if norm(q.get('對象')) in ('孔位', '折彎角'): wait(f'{q["對象"]}的公差', f'寫了配合，但沒有寫{q["對象"]}公差，而且一般公差不管這一項，不能拿來當依據')
             else: A.append(f'[[配合]]「{q.get("對象")}」在圖上找不到對應的孔或有公差的尺寸')
         elif '邊' in q and not (isnum(q['邊']) and any(x is not None and abs(x-q['邊']) < .006 for x, _, _ in f['dims'])): A.append(f'[[配合]]「{q["對象"]}」的 邊 = {q["邊"]}，{f["name"]} 沒有這個尺寸')
-        elif '方向' in q and (f['kind'] != '孔位' or q['方向'] not in WAY): A.append(f'[[配合]]「{q["對象"]}」的 方向 = {q["方向"]!r}，只有對象是孔位時能寫，而且要是 {"、".join(WAY)} 其中一個')
+        elif '方向' in q and (f['kind'] != '孔位' or q['方向'] not in WAY): A.append(f'[[配合]]「{q["對象"]}」的 方向 = {q["方向"]!r}，只有對象是孔位時能寫，而且要是 {"、".join(f"「{w}」" for w in WAY)} 其中一個')
     if F and not C.get('加工法'): wait('加工法', '沒有寫加工法，沒辦法查廠商做不做得到（還沒向廠商確認）')
     for k in dict.fromkeys(f.get('by', f['kind']) for f in F):
         for m, v in broken(C, k): wait(f'{m} 的{k}能力', f'設定檔的「正負」寫 {v!r}，要是大於 0 的數字')
@@ -129,9 +129,9 @@ def check(R, C):
                 if f['kind'] == '孔位' and '方向' not in q and not re.search('任[何意一]方向|不分方向', f['text']):      # 只比單一方向會漏掉斜的：左右、上下各 ±0.2，斜向會偏到 0.28
                     d, top, z = slant(b, z); lim = z if lim is None else (max(lim[0], z[0]), min(lim[1], z[1])); over = d > top+EPS; up = math.ceil(d*1000-EPS)/1000; e = math.floor(z[1]*100+EPS)/100 or math.floor(z[1]*1000+EPS)/1000
                     line += f'；左右、上下同時偏時，斜向最多偏 {n_(up)}，配合「{q["配合"]}」容許偏 {n_(top)}（{q["算法"]}；{q["出處"]}），'+('超出' if over else '裝得起來')
-                    if over: A.append(f'{who} 照{src} {show(b)}，左右、上下同時偏時，斜向會偏到 {n_(up)}，和「{q["配合"]}」配合最多只能偏 {n_(top)}。'+(f'左右、上下各要在 ±{n_(e)} 以內；做不到就把孔放大或改長圓孔' if e > 0 else '這是設計要改')+'。只有一個方向要對準時，在這條配合寫 "方向"')
+                    if over: A.append(f'{who} 照{src} {show(b)}，左右、上下同時偏時，斜向會偏到 {n_(up)}，和「{q["配合"]}」配合最多只能偏 {n_(top)}。'+(f'左右、上下各要在 ±{n_(e)} 以內；做不到就把孔放大或改長圓孔' if e > 0 else '這是設計要改')+'。只有一個方向要對準，或容許值算的時候已含兩個方向同時偏，在這條配合寫 "方向"')
                     continue
-                if '方向' in q: line += f'；只查{q["方向"]}'
+                if '方向' in q: line += '；容許值是左右、上下各多少，算的時候已含兩個方向同時偏' if q['方向'] == EACH else f'；只查{q["方向"]}'
                 lim = z if lim is None else (max(lim[0], z[0]), min(lim[1], z[1])); low, high = b[0] < z[0]-EPS, b[1] > z[1]+EPS
                 line += f'；配合「{q["配合"]}」容許 {show(z)}{unit}（{q["算法"]}；{q["出處"]}），'+('超出' if low or high else '裝得起來')
                 if low: A.append(f'{who} 照{src}，最小偏差是 {s_(b[0])}{unit}{size(b[0])}，和「{q["配合"]}」配合最小只能 {s_(z[0])}{unit}{size(z[0])}')
