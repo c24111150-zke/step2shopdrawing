@@ -43,11 +43,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { part: examples, tests: "docs tol text run" }
-          - { part: parts, tests: "dxf holes keydims tube" }
-          - { part: drafting, tests: "drafting" }
-          - { part: review, tests: "review notes" }
-          - { part: batch, tests: "batch" }
+          # 只開四台：Mac 機器少，開太多會有幾台排不到，沒跑就被取消
+          - { part: examples, tests: "docs tol text run dxf holes keydims tube" }
+          - { part: drafting, tests: "drafting review notes batch" }
           - { part: fuzz-7, tests: "fuzz", seed: "7" }
           - { part: fuzz-new, tests: "fuzz", seed: "${{ github.run_number }}0" }
     name: macOS FreeCAD 26.3 ${{ matrix.part }}
