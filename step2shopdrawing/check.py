@@ -151,8 +151,9 @@ def look(R, pdf, svg):
     T = [(q['t'], q['box']) for q in R['prim'] if q['k'] == 'text' and q['tag'] != 'note']; words = [(w[4], [v*MM for v in w[:4]]) for w in g.get_text('words')]
     inner = lambda b: b[0] > 20 and b[2] < W-10 and b[1] > 10 and b[3] < H-10 and not (b[0] > W-190 and b[1] > H-70)
     lines = [l for b in g.get_text('rawdict')['blocks'] for l in b.get('lines', [])]; dimT = []
+    for s in (s for l in lines for s in l['spans']): s['text'] = ''.join(c['c'] for c in s['chars'])      # rawdict 只有一個一個字，下面核對公差要整段
     for l in lines:
-        t = ''.join(c['c'] for s in l['spans'] for c in s['chars']).strip()
+        t = ''.join(s['text'] for s in l['spans']).strip()
         if t and inner([v*MM for v in l['bbox']]): dimT.append(((t, shrink(t, l['bbox'])), pieces(l)))
     rest = leftover(T, dimT)
     A = T+rest
