@@ -62,7 +62,7 @@ def prepare(toml, views):
         fc = env.freecad()
         if not fc: raise Bad("找不到 FreeCAD")
         json.dump(dict(pkg=PKG, here=HERE, cfg=toml, out=out, views=views), open(out+".job", "w", encoding="utf-8")); 
-        with slot("freecad", int(os.environ.get("AI_DRAFTING_FC_SLOTS", 6)), 600): p = subprocess.run([fc+"python.exe", HERE+"/prep_fc.py", out+".job"], env=env.clean(), capture_output=True, encoding="utf-8", errors="replace")
+        with slot("freecad", int(os.environ.get("AI_DRAFTING_FC_SLOTS", 6)), 600): p = subprocess.run([fc+env.engine(), HERE+"/prep_fc.py", out+".job"], env=env.clean(), capture_output=True, encoding="utf-8", errors="replace")
         os.remove(out+".job")
         if not os.path.exists(out): raise Bad("FreeCAD 沒有產生結果：\n"+(p.stderr or p.stdout)[-1500:])
     r = json.load(open(out, encoding="utf-8"))
@@ -669,13 +669,13 @@ class Drawing:
         else:
             a, b = of._v.to(c2[1:3]), of._v.to(c2[3:5]); E = of.box; a = (max(a[0], E[0]-3), max(a[1], E[1]-3)); b = (min(b[0], E[2]+3), min(b[1], E[3]+3)); sh.rect(*a, *b); p = (b[0]+3.8 if letter[0] > 0 else a[0]-3.8, b[1]-2.5 if letter[1] > 0 else a[1]+2.5)
         sh.text(L, p, 5, "c"); return v
-    def section(s, of, ax, pos, at, scale=None, look=1):
-        """剖面。沿 ax = pos 切開 of 這個視圖；at=剖面圖左下角；look=1 往座標大的那邊看，-1 往小的看"""
+    def section(s, of, ax, pos, at, scale=None, look=1, label_offset=0):
+        """剖面。沿 ax = pos 切開 of 這個視圖；at=剖面圖左下角；look=1 往座標大的那邊看，-1 往小的看；label_offset 為代號沿箭頭方向額外移出的圖紙毫米數"""
         k, i, g = of._axis(ax); d = [0., 0., 0.]; d[i] = float(look); key = next(q for q, (x, y, z) in s._dirs.items() if x == d and q not in ("iso", "mirror")); L = next(s._let); v = s._add(View(s, key, f"{L}–{L}", scale_of(scale) if scale else of.s, at, None, of, L, (i, pos))); sh = s._sh; B = of.box; c = of._v.to((g*pos, 0) if k == 0 else (0, g*pos))[k]; w = g*look
         if not 0 < pos < s._M["bbox"][i]: raise Bad(f"{ax} = {pos} 不在零件裡")
         for e, o in ((B[1-k], -1), (B[3-k], 1)):
             if o > 0: sh.line((c, B[1]-1.5) if k == 0 else (B[0]-1.5, c), (c, B[3]+1.5) if k == 0 else (B[2]+1.5, c), "中心線")      # 割面線：兩端粗、中間細鏈線
-            q = lambda t, z=0.: (c+z, e+o*t) if k == 0 else (e+o*t, c+z); sh.line(q(1.5), q(7), "圖框"); sh.arrow(q(6.2), q(6.2, -w*7)); sh.line(q(6.2), q(6.2, -w*7), "尺寸"); sh.text(L, q(6.2, -w*(10 if k == 0 else 11)), 5, "c")
+            q = lambda t, z=0.: (c+z, e+o*t) if k == 0 else (e+o*t, c+z); sh.line(q(1.5), q(7), "圖框"); sh.arrow(q(6.2), q(6.2, -w*7)); sh.line(q(6.2), q(6.2, -w*7), "尺寸"); sh.text(L, q(6.2, -w*((10 if k == 0 else 11)+label_offset)), 5, "c")
         return v
     def _put_codes(s):
         """替每個代號找位置：離自己的孔近，不碰線和字，也不會讓人以為是旁邊那個孔的"""

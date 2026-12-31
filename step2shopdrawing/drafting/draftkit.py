@@ -42,7 +42,7 @@ class Sheet:
         for n, p in DASH.items():
             d.linetypes.add(n, [sum(p)] + [v if i % 2 == 0 else -v for i, v in enumerate(p)])
         for n, (c, lw, lt) in LAYERS.items(): d.layers.add(n, color=c, lineweight=lw, linetype=lt)
-        d.styles.add("TC", font="msjh.ttc")
+        d.styles.add("TC", font=os.path.basename(FONT))
         s = d.dimstyles.add("GB"); a = s.dxf
         a.dimtxsty = "TC"; a.dimtxt = dim_h; a.dimasz = 3.5; a.dimexe = 2; a.dimexo = 0.8; a.dimgap = 1.75
         a.dimtad = 1; a.dimtih = 0; a.dimtoh = 0; a.dimdec = 2; a.dimzin = 8; a.dimdsep = ord("."); a.dimtix = 0
@@ -73,7 +73,7 @@ class Sheet:
         """套用 FreeCAD TechDraw 的 ISO 樣板（*_ISO5457_advanced.svg），線條、分區、欄位位置都照樣板。
         svg：檔案路徑，或圖幅名稱如 "A3_Landscape"。fields：{樣板欄位名: 內容}，每個欄位都要給，空白用 ""。
         angle：3 或 1。樣板畫的是第一角符號；第三角時把符號的圓和梯形左右對調，位置範圍不變。"""
-        if not str(svg).lower().endswith(".svg"): svg = f"{TEMPLATE_DIR}\\{svg}_ISO5457_advanced.svg"
+        if not str(svg).lower().endswith(".svg"): svg = f"{TEMPLATE_DIR}/{svg}_ISO5457_advanced.svg"
         root = ET.parse(svg).getroot(); N = "{http://www.w3.org/2000/svg}"; ED = "{https://www.freecad.org/wiki/index.php?title=Svg_Namespace}editable"
         W, H = map(float, root.get("viewBox").split()[2:])
         if (W, H) != (self.w, self.h): raise ValueError(f"樣板是 {W:g}×{H:g}，圖紙是 {self.w}×{self.h}")

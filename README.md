@@ -1,5 +1,7 @@
 # step2shopdrawing
 
+Apple Silicon 請依 [macOS 安裝與出圖](README-macOS.md) 操作。以下安裝命令適用於 Windows。
+
 從單一零件的 STEP 檔產生加工圖（PDF、DXF）。程式用圖上標註的尺寸重建零件，並與 STEP 比對。有檢查未通過時，結果標為「失敗」，不能放行。
 
 ![範例 TRY-06：四角有缺口的平板](docs/TRY-06.png)
@@ -180,6 +182,6 @@ step2shopdrawing generates dimensioned shop drawings (PDF, DXF) from a single-pa
 - **Hybrid drafting:** a person or an AI agent sets views, scale and dimension placement in a short Python script. The program measures the part, writes the dimensions and runs the checks.
 - **Automatic:** one command, with the layout chosen by the program.
 
-Supported parts are flat plates, sheet metal with right-angle bends, and drilled profiles. The tool requires Windows, Python 3.12+ and FreeCAD. The interface, documentation and drawings are in Traditional Chinese. The checks use the STEP file as the reference and do not verify the design itself.
+Supported parts are flat plates, sheet metal with right-angle bends, and drilled profiles. Requires Python 3.12+ and FreeCAD. See [macOS instructions](README-macOS.md) for Apple Silicon. The interface, documentation and drawings are in Traditional Chinese. The checks use the STEP file as the reference and do not verify the design itself.
 
 MIT licensed. PyMuPDF is dual-licensed under AGPL and a commercial license.

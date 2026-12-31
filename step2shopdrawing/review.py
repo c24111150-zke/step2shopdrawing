@@ -78,7 +78,7 @@ def form(items, out, full=False, anyway=False):
             if why: print(f'（{no} 要整張重審：{why}）\n')
             p = '一' if any('第一部分' in x for x in part_state(f, '一')) or full and '二' in answers(f) else '二'; Q = dict(PARTS)[p]; h = bound(f, p)
             print(S[0 if p == '一' else 1].strip()); print('\n要看的檔案：'); [print('  '+f[k]) for k in h]; print(f'  PDF 轉圖和放大用現成的：python -m step2shopdrawing.drafting show "{f["圖"]}" 暫存資料夾 [x0,y0,x1,y1 …]（紙面 mm，左下原點）') if p == '一' else None
-            if p == '二': print('  設定檔、STEP 和出處：路徑寫在來源檔裡'); print(f'  量 STEP 用 FreeCAD 的 Python：{env.freecad()}python.exe')
+            if p == '二': print('  設定檔、STEP 和出處：路徑寫在來源檔裡'); print(f'  量 STEP 用 FreeCAD 的 Python：{env.freecad()}{env.engine()}')
         print(f'\n答案存成 JSON（好幾張可以放在同一個陣列），再執行 python -m step2shopdrawing review --save <檔案> --out "{out}"：'); print(json.dumps({'圖號': no, '部分': p, '雜湊': h, '回答': {k: {'結果': '通過／不通過／看不出來', '理由': ''} for k in Q}}, ensure_ascii=False, indent=1))
     return rc
 def save(path, out):

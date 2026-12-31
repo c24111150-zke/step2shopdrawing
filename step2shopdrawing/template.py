@@ -2,7 +2,8 @@
 只把欄名換中文、換字型、第一角法符號換成第三角法、拿掉裁紙角，再把疊圖（尺寸、代號、孔表）放進去。"""
 import re, html
 from page import EM, tw; import env
-FONT = 'Microsoft JhengHei'
+from page import _F
+FONT = _F.getname()[0] if env.MAC else 'Microsoft JhengHei'
 LABEL = {'Owner:': '所有單位', 'Drawing number:': '圖號', 'Revision:': '版次', 'Issue date:': '日期', 'Sheet:': '張次', 'Language:': '語言', 'Title, supplementary title:': '圖名、補充說明', 'Responsible department:': '負責部門', 'Approved by:': '核准', 'Created by:': '繪圖',
   'Document type:': '文件類型', 'Document status:': '文件狀態', 'Scale:': '比例', 'General tolerances:': '公差', 'Part Material:': '材料'}
 BIG = 'title drawing_number revision_index date_of_issue sheet_number scale'.split(); WIDE = dict(title=76, supplementary_title_1=76, supplementary_title_2=76, part_material=56, general_tolerances=58, drawing_number=56, creator=56, legal_owner_2=37, legal_owner_3=37)

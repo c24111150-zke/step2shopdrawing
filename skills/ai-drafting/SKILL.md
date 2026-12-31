@@ -17,7 +17,7 @@ description: 從 STEP 檔畫出可送加工的工程圖（PDF、DXF）。混合�
 你不能自己寫字、打數字或改紀錄。格式不合時程式會報錯，不會出圖。標準：加工廠只看 PDF 就做得出來。
 
 ## 安裝
-只在 Windows 測過。需要 Python 3.12 以上。沒裝的話先告訴使用者要裝什麼：
+在 macOS 依專案根目錄 README-macOS.md 安裝本機版本，執行 doctor 後跳過下方 Windows 安裝命令。需要 Python 3.12 以上。沒裝的話先告訴使用者要裝什麼：
 ```powershell
 winget install FreeCAD.FreeCAD
 python -m pip install git+https://github.com/c24111150-zke/step2shopdrawing

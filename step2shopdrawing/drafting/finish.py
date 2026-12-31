@@ -337,13 +337,15 @@ def crossing(D):
                 if v._v.inside((v._ax[0][1]*q[0], v._ax[1][1]*q[1])) and (abs(a[0]-z[0]) < .01 and abs(a[0]-c[0]) < r and min(a[1], z[1]) < c[1]-r and c[1]+r < max(a[1], z[1]) or abs(a[1]-z[1]) < .01 and abs(a[1]-c[1]) < r and min(a[0], z[0]) < c[0]-r and c[0]+r < max(a[0], z[0])): out[v.name, t] += 1
     return [f"「{n}」的尺寸線「{t}」穿過 {k} 個孔" for (n, t), k in out.items()]
 def svg(D, fn):
+    from PIL import ImageFont
+    family = html.escape(ImageFont.truetype(K.FONT, 12).getname()[0])
     """標題欄的字另存一份，給專案的交件檢查讀"""
     import xml.etree.ElementTree as ET; N = "{http://www.w3.org/2000/svg}"; ED = "{https://www.freecad.org/wiki/index.php?title=Svg_Namespace}editable"; o = [f'<svg xmlns="http://www.w3.org/2000/svg" xmlns:freecad="https://www.freecad.org/wiki/index.php?title=Svg_Namespace" width="{D.w}mm" height="{D.h}mm" viewBox="0 0 {D.w} {D.h}">']
     def walk(e, st):
         st = {**st, **dict(q.split(":", 1) for q in (e.get("style") or "").replace(" ", "").split(";") if ":" in q)}
-        if e.tag == N+"text" and e.get(ED): o.append(f'<text freecad:editable="{e.get(ED)}" x="{e.get("x")}" y="{e.get("y")}" style="font-family:\'Microsoft JhengHei\';font-size:{float(st["font-size"].replace("px", ""))*.7/K.CAP:.3f}px;text-anchor:{st.get("text-anchor", "start")}">{html.escape(D.T[e.get(ED)])}</text>')
+        if e.tag == N+"text" and e.get(ED): o.append(f'<text freecad:editable="{e.get(ED)}" x="{e.get("x")}" y="{e.get("y")}" style="font-family:\'{family}\';font-size:{float(st["font-size"].replace("px", ""))*.7/K.CAP:.3f}px;text-anchor:{st.get("text-anchor", "start")}">{html.escape(D.T[e.get(ED)])}</text>')
         for k in e: walk(k, st)
-    walk(ET.parse(f"{K.TEMPLATE_DIR}\\{D.paper}_Landscape_ISO5457_advanced.svg").getroot(), {}); open(fn, "w", encoding="utf-8").write("\n".join(o+["</svg>"]))
+    walk(ET.parse(f"{K.TEMPLATE_DIR}/{D.paper}_Landscape_ISO5457_advanced.svg").getroot(), {}); open(fn, "w", encoding="utf-8").write("\n".join(o+["</svg>"]))
 def more(D, fn):
     """圖上其他的字也寫明從哪裡來"""
     T = D.T; own = [T[f"legal_owner_{i}"] for i in range(1, 5) if T[f"legal_owner_{i}"]]; L = ["", "## 圖上其他的字", "", f"- {T['supplementary_title_1']}　出處：上面的「件數」。", *([f"- {T['supplementary_title_2']}　出處：單位是 STEP 的長度單位；表面見上面的「表面處理」。"] if "表面" in T["supplementary_title_2"] else []), f"- {'、'.join(own)}、{T['creator']}、{T['document_type']}、{T['document_status']}　出處：專案設定檔 step2shopdrawing.toml 的 [標題欄]。",

@@ -5,7 +5,7 @@ description: 把單一零件的 STEP 檔出成加工圖（PDF、DXF）並自動�
 
 # step2shopdrawing
 這是全自動版，排版也由程式決定。想要接近人畫的圖，改用同一套件的 `ai-drafting` skill。
-出圖和檢查由程式做。你負責找有依據的值、看圖、安排審查。只在 Windows 測過。
+出圖和檢查由程式做。你負責找有依據的值、看圖、安排審查。在 macOS 依專案根目錄 README-macOS.md 安裝本機版本，執行 doctor 後跳過下方 Windows 安裝命令。
 
 ## 1. 確認環境
 ```powershell

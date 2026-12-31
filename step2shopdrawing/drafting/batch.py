@@ -1,7 +1,7 @@
 """一個指令跑完整批：python batch.py 零件.toml [資料夾 …]。規格、註記試讀、出圖、自測、審查，程式能做的都做，每張圖印一行。
 要派代理的事印在最後，連提示詞一起。做完再跑同一個指令就接著做；進度記在專案的 _work/批次，換新對話也一樣。
 全部可以送加工回傳 0，還有事要做回傳 1，用法不對回傳 2。這支程式不放行、不寄出。"""
-import contextlib, glob, hashlib, io, json, msvcrt, os, re, subprocess, sys
+import contextlib, glob, hashlib, io, json, os, re, subprocess, sys
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
 import hybrid as Y, spec, notes, recheck, review
@@ -106,7 +106,13 @@ def main(L):
     if len(set(c["_root"] for c in C)) > 1: print("這幾件不在同一個專案，分開跑"); return 2
     if dup := sorted({x for x in no if no.count(x) > 1}): print("圖號重複："+"、".join(dup)); return 2
     root = C[0]["_root"]; W = root+"/_work/批次"; os.makedirs(W, exist_ok=True); lock = open(W+"/進行中", "a")
-    try: msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)      # 程式結束或當掉，Windows 會自己解開
+    try:
+        if os.name != "nt":
+            import fcntl
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        else:
+            import msvcrt
+            msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)      # 程式結束或當掉，Windows 會自己解開
     except OSError: print("這個專案有另一個批次正在跑，等它做完"); return 2
     F = W+"/進度.json"; st = json.load(open(F, encoding="utf-8")) if os.path.exists(F) else {}; st.setdefault("件", {}); P = [Part(t, c, W) for t, c in zip(T, C)]
     def save():

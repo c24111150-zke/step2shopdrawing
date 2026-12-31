@@ -666,6 +666,18 @@ def table_block(ctx, cfg):
     for i, r in enumerate(rows):
         for j, t in enumerate(r): b.p.text(t, (x[j]+x[j+1])/2, i*rh+rh/2+1.1, h, 'middle', tag='table')
     return b
+def tolerance_fields(cfg):
+    """孔位條件過長時保留全文，移到圖面註記。"""
+    value = cfg['_val']
+    general = value('一般公差') or ''
+    holes = value('孔位公差')
+    if not holes:
+        return general, []
+    text = '；'.join(filter(None, (general, f'孔位 {holes}')))
+    if tw(text, 2.5) <= 58:
+        return text, []
+    return general, [{'文': f'孔位公差：{holes}'}]
+
 def notes_block(cfg, maxw=200, h=3.5):
     b = Block('notes'); y = 0
     for i, q in enumerate(cfg.get('註記', []), 1):
@@ -677,6 +689,9 @@ def notes_block(cfg, maxw=200, h=3.5):
     return b
 def layout(ctx, pg, mb, items, cfg, h):
     """主視圖在上，其他圖塊一列一列平均分配；註記放左下角"""
+    _, extra = tolerance_fields(cfg)
+    if extra:
+        cfg = dict(cfg, 註記=extra + cfg.get('註記', []))
     I = pg.inner; T = pg.tb; nb = notes_block(cfg, T[0]-I[0]-20, h); tail = [nb] if cfg.get('註記') else []; ob = [mb.bbox()]
     if tail:
         x0, y0, x1, y1 = nb.bbox(); nb.move(I[0]+9-x0, I[3]-9-y1)
@@ -952,7 +967,7 @@ def main(cfgp, outp):
         lost = [f'[[{k}]]「{q[a]}」' for k, a in (('孔註', '孔'), ('特別公差', '尺寸')) for q in cfg.get(k, []) if q.get(a) not in USED]
         if lost: raise Fail('設定檔寫了，圖上找不到對應的孔或尺寸：'+'、'.join(lost))
         if R['kind'] == 'plate': through_check(solid, v, R['t'])
-        d = cfg['_val']; tol = '；'.join(x for x in (d('一般公差'), f'孔位 {d("孔位公差")}' if d('孔位公差') else '') if x); qn = cfg['件數']
+        d = cfg['_val']; tol, _ = tolerance_fields(cfg); qn = cfg['件數']
         title = dict(cfg['_title'], title=cfg['圖名'], drawing_number=cfg['圖號'], revision_index=cfg.get('版次', 'A'), date_of_issue=str(cfg.get('日期', '')), scale=sc_text(v.s), part_material=d('材料'), general_tolerances=tol, supplementary_title_1=(f"數量：{qn['值']} {qn.get('單位', '件')}"+(f"（{qn['說明']}）" if qn.get('說明') else '')) if qn['值'] != '' else '', supplementary_title_2='單位：mm'+(f'　表面：{d("表面處理")}' if d('表面處理') else ''))
         views = []; k = 0
         for b in blocks:

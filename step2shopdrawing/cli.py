@@ -20,7 +20,7 @@ def name(c): return os.path.splitext(os.path.basename(c))[0]
 def split(L, n): return [q for q in (L[i::n] for i in range(n)) if q]
 def plan(cfgs, work, jobs):
     for c in cfgs: f = f'{work}/{name(c)}/plan.json'; os.path.exists(f) and os.remove(f)      # 不留上次的，免得當成這次的結果
-    P = [subprocess.Popen([FC+'python.exe', HERE+'/plan.py', work]+g, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=env.clean()) for g in split(cfgs, jobs)]
+    P = [subprocess.Popen([FC+env.engine(), HERE+'/plan.py', work]+g, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=env.clean()) for g in split(cfgs, jobs)]
     for p in P: bind(p)
     T = [p.communicate()[0].decode('utf-8', 'replace').strip() for p in P]; print('\n'.join(T)); lost = [c for c in cfgs if not os.path.exists(f'{work}/{name(c)}/plan.json')]
     if lost: raise SystemExit(f'排版程式沒跑起來（FreeCAD 在 {FC}）。上面是它的錯誤訊息。沒做的：'+'、'.join(map(name, lost)))
@@ -45,7 +45,17 @@ def render_once(items, work, jobs):
         d = f'{work}/_fc{i}'; os.makedirs(d, exist_ok=True); J = d+'/jobs.json'; json.dump(g, open(J, 'w', encoding='utf-8'))
         for f in (J+'.done',): os.path.exists(f) and os.remove(f)
         for a, _ in g: r = a.replace('plan.json', 'render.json'); os.path.exists(r) and os.remove(r)
-        e = dict(os.environ, PIPE_HERE=HERE, PIPE_JOBS=J, QT_QPA_FONTDIR=os.path.dirname(env.FONT), STEP2SHOPDRAWING_FREECAD=FC, QT_QPA_PLATFORM='offscreen'); P.append((subprocess.Popen([FC+'freecad.exe', '-u', d+'/u.cfg', '-s', d+'/s.cfg', HERE+'/render_fc.py'], env=e, stdout=open(d+'/log.txt', 'w'), stderr=subprocess.STDOUT), J)); bind(P[-1][0])
+        e = dict(env.clean(), PIPE_HERE=HERE, PIPE_JOBS=J, QT_QPA_FONTDIR=os.path.dirname(env.FONT),
+                 STEP2SHOPDRAWING_FREECAD=FC, QT_QPA_PLATFORM='offscreen')
+        if env.MAC:
+            e['FREECAD_USER_HOME'] = d
+            cmd = [FC+env.engine(), HERE+'/mac_render.py']
+        else:
+            cmd = [FC+'freecad.exe', '-u', d+'/u.cfg', '-s', d+'/s.cfg', HERE+'/render_fc.py']
+        with open(d+'/log.txt', 'w') as log:
+            process = subprocess.Popen(cmd, env=e, stdout=log, stderr=subprocess.STDOUT)
+        P.append((process, J))
+        bind(process)
     t = time.time()
     while time.time()-t < limit and any(p.poll() is None and not os.path.exists(J+'.done') for p, J in P): time.sleep(.5)
     for p, _ in P:
