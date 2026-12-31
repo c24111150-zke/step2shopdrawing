@@ -69,7 +69,7 @@ r, t, s, m = Z["拿3D當出處"]; ok("出處寫 3D 檔：不收，等於自己�
 P = glob.glob(W+"/全部/out/_work/*/plan.json"); ok("範例都有排版資料", len(P) >= 9, P)
 for f in P: R = json.load(open(f, encoding="utf-8")); ok(f"{R['no']} 每種孔的數量和標註相同", all(len(keydims.find(R, r["name"].split(" ")[0])) == r["n"] for r in R["rec"] if r["t"] == "size" and "name" in r), [(r["name"], r["n"]) for r in R["rec"] if r["t"] == "size"])
 # 車削件：停下，用白話說
-open(W+"/mk.py", "w", encoding="utf-8").write("import FreeCAD, Part, sys; V = FreeCAD.Vector; a = Part.makeCylinder(10, 40).fuse(Part.makeCylinder(6, 30, V(0, 0, 40))).removeSplitter(); a.Solids[0].exportStep(sys.argv[1]+'/軸.step'); Part.makeSphere(10).exportStep(sys.argv[1]+'/球.step')"); subprocess.run([env.freecad()+"python.exe", W+"/mk.py", W], check=True, capture_output=True, env=env.clean())
+open(W+"/mk.py", "w", encoding="utf-8").write("import FreeCAD, Part, sys; V = FreeCAD.Vector; a = Part.makeCylinder(10, 40).fuse(Part.makeCylinder(6, 30, V(0, 0, 40))).removeSplitter(); a.Solids[0].exportStep(sys.argv[1]+'/軸.step'); Part.makeSphere(10).exportStep(sys.argv[1]+'/球.step')"); subprocess.run([env.freecad()+env.engine(), W+"/mk.py", W], check=True, capture_output=True, env=env.clean())
 for n, w in (("軸", "車削件"), ("球", "不支援")):
     open(f"{W}/{n}.toml", "w", encoding="utf-8").write(f'"圖號" = "{n}"\nstep = "{n}.step"\n'); a, b = py(W, "-m", "step2shopdrawing.drafting", "survey", n+".toml"), py(W, "-m", "step2shopdrawing", n+".toml", "--out", "out_"+n); ok(f"{n}：兩種方法都停下，用白話說原因", all(c and w in t and "Traceback" not in t and "turned" not in t and "unknown" not in t for c, t in (a, b)), a[1]+b[1])
 print("\n全部通過" if not bad else f"\n{len(bad)} 項沒過：{'、'.join(bad)}"); sys.exit(1 if bad else 0)

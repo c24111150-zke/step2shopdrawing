@@ -5,13 +5,21 @@ description: 把單一零件的 STEP 檔出成加工圖（PDF、DXF）並自動�
 
 # step2shopdrawing
 這是全自動版，排版也由程式決定。想要接近人畫的圖，改用同一套件的 `ai-drafting` skill。
-出圖和檢查由程式做。你負責找有依據的值、看圖、安排審查。在 macOS 依專案根目錄 README-macOS.md 安裝本機版本，執行 doctor 後跳過下方 Windows 安裝命令。
+出圖和檢查由程式做。你負責找有依據的值、看圖、安排審查。Windows 和 macOS（Apple Silicon）都能用。
 
 ## 1. 確認環境
 ```powershell
 python -m step2shopdrawing doctor
 ```
-沒有這個指令，先告訴使用者要裝什麼，再安裝（需要 Python 3.12 以上）：
+沒有這個指令，先告訴使用者要裝什麼，再安裝（需要 Python 3.12 以上）。
+
+macOS（Apple Silicon）：裝進虛擬環境，之後每個指令都用這個環境的 `python`。
+```zsh
+brew install --cask freecad      # 或從官網下載，放進「應用程式」
+python3 -m venv .venv && source .venv/bin/activate
+python -m pip install git+https://github.com/c24111150-zke/step2shopdrawing
+```
+Windows：
 ```powershell
 winget install FreeCAD.FreeCAD
 python -m pip install git+https://github.com/c24111150-zke/step2shopdrawing

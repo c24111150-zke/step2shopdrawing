@@ -7,7 +7,7 @@
 輸出：{視圖:{visible:[...],hidden:[...],smooth:[...]}}，圖元為 line/arc/circle/poly。"""
 import os, sys, json, math
 if hasattr(sys.stdout, "reconfigure"): sys.stdout.reconfigure(encoding="utf-8")
-sys.path.append(os.path.dirname(sys.executable))
+B = os.path.dirname(sys.executable); sys.path += [B, os.path.dirname(B)+'/lib']      # Windows 在 bin，Mac 在 lib
 import FreeCAD, Part, TechDraw
 import os, sys, json, math      # FreeCAD 26.3 匯入時會清掉主程式先匯入的名稱，所以再匯入一次
 V = FreeCAD.Vector

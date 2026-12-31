@@ -48,7 +48,7 @@ def tube(n, *C):      # 40×40×2，長 300 沿 Y，孔沿 X。C：(直徑或 0�
     s.removeSplitter().Solids[0].exportStep(sys.argv[1]+"/"+n+".step")
 A = [(6.6, y, "兩") for y in (30, 120, 270)]
 tube("大面多孔", *A, (16, 80, "大"), (16, 200, "大")); tube("小面多孔", *A, (16, 80, "小"), (16, 200, "小")); tube("兩面不同", *A, (16, 80, "大"), (11, 200, "小")); tube("方孔在背面", *A, (0, 200, "大"), (16, 80, "小"))"""
-open(W+"/mk.py", "w", encoding="utf-8").write(MK); subprocess.run([env.freecad()+"python.exe", W+"/mk.py", W], check=True, capture_output=True, env=env.clean())
+open(W+"/mk.py", "w", encoding="utf-8").write(MK); subprocess.run([env.freecad()+env.engine(), W+"/mk.py", W], check=True, capture_output=True, env=env.clean())
 def seen(n): open(f"{W}/{n}.toml", "w", encoding="utf-8").write(f'"圖號" = "{n}"\n'+TUBE); q = subprocess.run([sys.executable, "-m", "step2shopdrawing.drafting", "survey", n+".toml"], cwd=W, capture_output=True, env=E); return (q.stdout+q.stderr).decode("utf-8", "replace")
 K = ("大面多孔", "小面多孔", "兩面不同", "方孔在背面")
 with Pool(4) as ex: Z = dict(zip(K, ex.map(seen, K)))

@@ -5,6 +5,8 @@ MAC = sys.platform == 'darwin'
 if MAC and not os.environ.get('STEP2SHOPDRAWING_FONT'):
     FONT = '/System/Library/Fonts/STHeiti Medium.ttc'
 
+ONE_LINE = MAC      # 上下偏差寫成一行。FreeCAD 只留上偏差的字高當行距，黑體-繁沒有餘裕，兩行會疊在一起
+
 def engine():
     return 'python' if MAC else 'python.exe'
 

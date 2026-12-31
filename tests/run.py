@@ -41,5 +41,6 @@ edit(T, '"值" = "±0.2"\n', '"值" = "±0.2"\n"出處" = "測試用"\n'); edit(
 open(W+'/壞檔.step', 'w').write('x'); rc, t = cli(W+'/壞檔.step'); ok('壞掉的 STEP 說得出原因，不當掉', rc == 1 and 'Traceback' not in t, t)
 rc, t = cli(W+'/沒有.step'); ok('檔案不存在說得出來', rc != 0 and '找不到' in t and 'Traceback' not in t, t)
 cli(H+'/TEST-T4.step', '--plan-only'); L = {r['text']: r['side'] for r in json.load(open(O+'/_work/TEST-T4/plan.json', encoding='utf-8'))['rec'] if r.get('text') in ('62', '62.5')}; os.path.exists(H+'/TEST-T4.toml') and os.remove(H+'/TEST-T4.toml'); ok('差 0.5 mm 的兩個座標分在兩側標', len(set(L.values())) == 2, str(L))
+shutil.copytree(H+'/../examples/drafting/TRY-06', W+'/長公差', ignore=shutil.ignore_patterns('_work', 'out')); rc, t = cli(W+'/長公差/TRY-06.toml'); s = open(O+'/TRY-06/TRY-06_sheet.svg', encoding='utf-8').read() if os.path.exists(O+'/TRY-06/TRY-06_sheet.svg') else ''; ok('孔位公差太長：改放註記，照樣出圖', res()['TRY-06']['status'] != '失敗' and '孔位公差：任兩孔之間' in json.dumps(json.load(open(O+'/_work/TRY-06/plan.json', encoding='utf-8'))['prim'], ensure_ascii=False) and '孔位' not in s, t)
 ok('公差檢查的例子', subprocess.run([sys.executable, H+'/tol.py'], capture_output=True).returncode == 0)
 print('\n全部通過' if not bad else f'\n{len(bad)} 項沒過：'+'、'.join(bad)); sys.exit(1 if bad else 0)

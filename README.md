@@ -1,41 +1,45 @@
 # step2shopdrawing
 
-Apple Silicon 請依 [macOS 安裝與出圖](README-macOS.md) 操作。以下安裝命令適用於 Windows。
+English | [繁體中文](README.zh-TW.md)
 
-從單一零件的 STEP 檔產生加工圖（PDF、DXF）。程式用圖上標註的尺寸重建零件，並與 STEP 比對。有檢查未通過時，結果標為「失敗」，不能放行。
+Generates shop drawings (PDF, DXF) from the STEP file of a single part. The program rebuilds the part from the dimensions shown on the drawing and compares it with the STEP file. When a check does not pass, the result is marked `失敗` (failed) and cannot be released.
 
-![範例 TRY-06：四角有缺口的平板](docs/TRY-06.png)
+![Example TRY-06: flat plate with notches at all four corners](docs/TRY-06.png)
 
-## 使用方式
+The command messages, configuration keys and text on the drawings are currently in Traditional Chinese only.
 
-| | 混合製圖（建議） | 全自動 |
+## Usage
+
+| | Hybrid drafting (recommended) | Fully automatic |
 |---|---|---|
-| 排版 | AI 或使用者在腳本中指定視圖、比例、基準和尺寸位置 | 由程式決定 |
-| 執行 | 每件零件一支腳本 | 一行指令 |
-| 版面 | 接近人工製圖 | 尺寸齊全，較不易閱讀 |
-| 檢查未通過時 | 只輸出草稿 | 可能留有 PDF，結果標為「失敗」 |
-| 操作說明 | [SKILL.md](skills/ai-drafting/SKILL.md)，也適用於手動操作 | [全自動](#全自動) |
+| Layout | The AI or the user specifies views, scale, datums and dimension positions in a script | Decided by the program |
+| Execution | One script per part | One command |
+| Sheet layout | Close to manual drafting | Fully dimensioned, harder to read |
+| When a check does not pass | Only a draft is written | A PDF may remain; the result is marked `失敗` (failed) |
+| Instructions | [SKILL.md](skills/ai-drafting/SKILL.md) (in Chinese), also applies to manual operation | [Fully automatic](#fully-automatic) |
 
-兩種方式的尺寸都由程式從 STEP 量取，並使用相同的檢查核心。
+In both methods the program measures the dimensions from the STEP file, and both use the same checking core.
 
-## 支援範圍
+## Scope
 
-- 零件：平板、直角折板、有孔的定長型材
-- 圖紙：A3 至 A0，比例 5:1 至 1:10，第三角法
-- 環境：Windows、Python 3.12 以上、FreeCAD、微軟正黑體
-- 語言：指令訊息、設定檔欄位和圖面文字為繁體中文
+- Parts: flat plates, sheet metal with right-angle bends, cut-to-length profiles with holes
+- Sheets: A3 to A0, scales 5:1 to 1:10, third-angle projection
+- Environment: Windows or macOS (Apple Silicon), Python 3.12 or later, FreeCAD
+- Language: command messages, configuration keys and text on the drawings are in Traditional Chinese
 
-不支援的零件：
+Unsupported parts:
 
-- 車削件
-- 沒有孔的型材
-- 外形有自由曲線的零件
-- 折邊與主面不成直角的折板
-- 有未貫穿形狀的零件，例如盲孔、沉頭、淺槽、台階和邊緣倒角
+- Turned parts
+- Profiles without holes
+- Parts whose outline has freeform curves
+- Sheet metal parts whose flanges are not at right angles to the main face
+- Parts with features that do not go through, such as blind holes, countersinks and counterbores, shallow grooves, steps and edge chamfers
 
-遇到未貫穿的形狀時，程式會停止並列出位置。長條件在寬度方向的位置沒有全部靠左端對齊時，可能無法出圖。
+When the program finds a feature that does not go through, it stops and lists the location. For long narrow parts, if not all positions in the width direction occur at the left end of the part, the drawing may fail to be generated.
 
-## 安裝
+## Installation
+
+For macOS, see [Installation on macOS](docs/en/macos.md). Windows:
 
 ```powershell
 winget install FreeCAD.FreeCAD
@@ -43,11 +47,11 @@ python -m pip install git+https://github.com/c24111150-zke/step2shopdrawing
 python -m step2shopdrawing doctor
 ```
 
-`doctor` 的項目須全部通過才能出圖。找不到 FreeCAD 時，將環境變數 `STEP2SHOPDRAWING_FREECAD` 設為 FreeCAD 執行檔所在的資料夾。
+All items reported by `doctor` must pass before drawings can be generated. If FreeCAD cannot be found, set the environment variable `STEP2SHOPDRAWING_FREECAD` to the folder that contains the FreeCAD executable.
 
-## 混合製圖
+## Hybrid drafting
 
-執行範例：
+Run an example:
 
 ```powershell
 git clone https://github.com/c24111150-zke/step2shopdrawing
@@ -55,133 +59,127 @@ cd step2shopdrawing\examples\drafting\TRY-06
 python TRY-06_draw.py
 ```
 
-圖面輸出到 `out\TRY-06\`。腳本的寫法：
+The drawing is written to `out\TRY-06\`. A script looks like this:
 
 ```python
 import pathlib
 from step2shopdrawing.drafting import Drawing
 D = Drawing(pathlib.Path(__file__).with_name("TRY-06.toml"), paper="A2", scale="1:1", front="-Z", right="+X")
 f = D.view("front", at=(90, 135))
-f.dim("X", 0, 400, "above", 4)                      # X 方向 0 到 400，標在上方第 4 層
-f.dim("X", 155, 245, "below", 2, rows=True)         # 同尺寸共 5 列，標成 5× 90
-f.size((80, 55), (14, 10))                          # 孔的大小和數量
+f.dim("X", 0, 400, "above", 4)                      # X direction, 0 to 400, placed on level 4 above
+f.dim("X", 155, 245, "below", 2, rows=True)         # 5 rows share this dimension, labelled 5× 90
+f.size((80, 55), (14, 10))                          # hole size and quantity
 D.notes((60, 60))
-D.finish()                                          # 執行檢查並輸出
+D.finish()                                          # run the checks and write the output
 ```
 
-用於其他零件：
+For other parts (in the file names, `零件` means "part"):
 
 ```powershell
-python -m step2shopdrawing init                             # 建立專案設定檔
-python -m step2shopdrawing init 零件.step                    # 建立零件設定檔
-python -m step2shopdrawing.drafting survey 零件.toml         # 列出零件的外形、孔和座標
-python -m step2shopdrawing.drafting new 零件.step            # 建立空白腳本 零件_draw.py
-python -m step2shopdrawing.drafting selftest 零件_draw.py    # 在圖上加入錯誤，確認檢查能找出
+python -m step2shopdrawing init                             # create the project configuration file
+python -m step2shopdrawing init 零件.step                    # create the part configuration file
+python -m step2shopdrawing.drafting survey 零件.toml         # list the part outline, holes and coordinates
+python -m step2shopdrawing.drafting new 零件.step            # create a blank script 零件_draw.py
+python -m step2shopdrawing.drafting selftest 零件_draw.py    # inject errors into the drawing and confirm the checks find them
 ```
 
-[examples/drafting](examples/drafting) 有五個範例：
+[examples/drafting](examples/drafting) contains five examples:
 
-| 範例 | 零件 |
+| Example | Part |
 |---|---|
-| TRY-02 | U 形折板，三面有孔 |
-| TRY-03 | 方管，孔只穿一面 |
-| TRY-04 | 平板 |
-| TRY-05 | L 形折板 |
-| TRY-06 | 平板，有四角缺口、單邊公差、孔到開口邊的公差 |
+| TRY-02 | U-shaped sheet metal part with holes in all three faces |
+| TRY-03 | Square tube with holes through one face only |
+| TRY-04 | Flat plate |
+| TRY-05 | L-shaped sheet metal part |
+| TRY-06 | Flat plate with notches at all four corners, unilateral tolerances and a tolerance from holes to the edge of an opening |
 
-## 全自動
+## Fully automatic
 
-1. 在專案資料夾執行 `python -m step2shopdrawing init`，在 `step2shopdrawing.toml` 填入繪圖人和單位。
-2. 執行 `python -m step2shopdrawing 零件.step`，產生 `零件.toml` 和草稿。
-3. 填寫 `零件.toml`，再執行一次相同的指令。
+1. In the project folder, run `python -m step2shopdrawing init`, then enter the drafter and the organization in `step2shopdrawing.toml`.
+2. Run `python -m step2shopdrawing 零件.step`. This creates `零件.toml` and a draft.
+3. Fill in `零件.toml`, then run the same command again.
 
-`零件.toml` 預先列出「表面處理」和「材料牌號和調質」兩個待確認項目。填入定案的值後，刪除對應的 `[["待確認"]]`。
+`零件.toml` lists two open items in advance: `表面處理` (surface finish) and `材料牌號和調質` (material grade and temper). After entering the final value, delete the corresponding `[["待確認"]]` (open item) entry.
 
-| 選項 | 用途 |
+| Option | Purpose |
 |---|---|
-| `check 零件.toml` | 只重新執行檢查 |
-| `selftest <圖號>` | 在圖上加入錯誤，確認檢查能找出 |
-| `--out` | 輸出資料夾，預設 `./out` |
-| `--plan-only` | 只產生排版預覽 |
-| `--jobs` | 同時處理的件數，預設 2 |
+| `check 零件.toml` | Run only the checks again |
+| `selftest <圖號>` (drawing number) | Inject errors into the drawing and confirm the checks find them |
+| `--out` | Output folder, default `./out` |
+| `--plan-only` | Produce only a layout preview |
+| `--jobs` | Number of parts processed at the same time, default 2 |
 
-指令可一次接受多個設定檔或資料夾。
+The command accepts several configuration files or folders at once.
 
-## 輸出檔案
+## Output files
 
-檔案輸出到 `out\<圖號>\`，所有零件的結果彙整在 `out\結果.json`。
+Files are written to `out\<圖號>\` (`圖號` = drawing number). The results of all parts are collected in `out\結果.json` (results).
 
-| 檔案 | 內容 |
+| File | Content |
 |---|---|
-| `<圖號>.pdf`、`<圖號>.png` | 圖面 |
-| `<圖號>.dxf` | 1:1 圖形。平板為外形，折板為成品視圖 |
-| `<圖號>.FCStd`、`<圖號>_sheet.svg` | FreeCAD 檔和圖框 |
-| `<圖號>_來源.md` | 圖上各值的出處 |
-| `<圖號>_待確認.md` | 尚未定案的項目，不提供給廠商 |
+| `<圖號>.pdf`, `<圖號>.png` | Drawing |
+| `<圖號>.dxf` | 1:1 geometry. The outline for flat plates, the finished-part views for sheet metal parts |
+| `<圖號>.FCStd`, `<圖號>_sheet.svg` | FreeCAD file and drawing frame |
+| `<圖號>_來源.md` (sources) | Source of each value on the drawing |
+| `<圖號>_待確認.md` (open items) | Items not yet decided; not to be given to the vendor |
 
-折板的 DXF 不是展開圖，**不能直接用於切割**。全自動產生的折板 DXF 不含折彎區。缺口有特別公差時，DXF 以公差的中間值繪製。
+The DXF of a sheet metal part is not a flat pattern and **must not be used directly for cutting**. The DXF of a sheet metal part generated by the fully automatic method does not include the bend zones. When a notch has a special tolerance, the DXF is drawn at the middle of the tolerance range.
 
-檢查結果分成三種狀態：
+A check result has one of three statuses:
 
-| 狀態 | 意義 |
+| Status | Meaning |
 |---|---|
-| 通過 | 自動檢查全部通過，仍須人工看圖和審查 |
-| 待確認 | 自動檢查全部通過，但有標為「擋加工」的項目尚未定案，不能送加工 |
-| 失敗 | 有檢查未通過，指令回傳 1 |
+| `通過` (passed) | All automatic checks passed. Manual inspection and review of the drawing are still required |
+| `待確認` (to be confirmed) | All automatic checks passed, but an item marked `擋加工` (blocks fabrication) is still open. The drawing cannot be sent for fabrication |
+| `失敗` (failed) | A check did not pass. The command returns 1 |
 
-## 檢查項目
+## What is checked
 
-- 尺寸：遺漏、重複、矛盾、孔數不符，或與 FreeCAD 的量測值不同
-- 公差：超出裝配容許範圍，或小於廠商的加工能力
-- 版面：文字重疊、線條壓字、超出圖框、缺少輪廓、引線未指到零件
-- 文件：標題欄空白、缺少出處、引用的原文不存在、圖上留有「待確認」等文字
-- DXF：孔數不符、輪廓未封閉
+- Dimensions: missing, duplicated, contradictory, wrong hole count, or different from the value measured by FreeCAD
+- Tolerances: outside the range allowed by the assembly, or tighter than the vendor's process capability
+- Layout: overlapping text, lines crossing text, content outside the frame, missing outlines, leaders not pointing to the part
+- Documentation: blank title block, missing source, quoted text that does not exist, words such as `待確認` (to be confirmed) left on the drawing
+- DXF: wrong hole count, open contours
 
-自動檢查以 STEP 為基準，通過檢查不代表圖面符合設計需求：
+The automatic checks use the STEP file as the reference. Passing the checks does not mean that the drawing meets the design requirements:
 
-- STEP 的錯誤只能透過設定檔中的[關鍵尺寸](docs/設定檔.md#關鍵尺寸)找出。
-- STEP 不含攻牙資訊。孔徑等於 M2 至 M10 粗牙的底孔，且設定檔沒有對應的 `[["孔註"]]` 或 `[["配合"]]` 時，程式會提醒確認，但仍會出圖。
+- Errors in the STEP file can be found only through the [key dimensions](docs/en/configuration.md#key-dimensions) in the configuration file.
+- The STEP file carries no tapping information. When a hole diameter equals the tap drill size for an M2 to M10 coarse thread and the configuration file has no matching `[["孔註"]]` (hole note) or `[["配合"]]` (fit), the program asks you to confirm it, but still generates the drawing.
 
-目前沒有依本工具的圖面加工完成的實物可供驗證。
+No physical part machined from a drawing made by this tool is currently available for verification.
 
-## 文件
+## Documentation
 
-- [設定檔](docs/設定檔.md)：專案和零件設定檔的欄位
-- [公差檢查](docs/公差檢查.md)：裝配和加工能力的填寫方式與判定規則
-- [審查與放行](docs/審查與放行.md)：送加工前的步驟
-- [方法與經驗](docs/方法與經驗.md)：設計原則和已知問題
-- [開發指南](docs/改進指南.md)：程式架構、測試和待開發項目
+- [Installation on macOS](docs/en/macos.md): installation on a Mac, Codex setup and what has been tested
+- [Configuration files](docs/en/configuration.md): fields of the project and part configuration files
+- [Tolerance checks](docs/en/tolerance-checks.md): how to enter assembly and process capability data, and the decision rules
+- [Review and release](docs/en/review-and-release.md): steps before sending a part for fabrication
+- [Methods and lessons learned](docs/en/methods-and-lessons.md): design principles and known problems
+- [Development guide](docs/en/development.md): program architecture, tests and open work
 
-## 在 Claude Code 中使用
+## Use in Claude Code
 
 ```
 /plugin marketplace add c24111150-zke/step2shopdrawing
 /plugin install step2shopdrawing@step2shopdrawing
 ```
 
-外掛包含兩個 skill 和一個代理：
+The plugin contains two skills and one agent:
 
-- `ai-drafting`：混合製圖
-- `step2shopdrawing`：全自動
-- `step2shopdrawing:shop-drafter`：執行試讀、核對、製圖和審查的代理。只載入讀檔、寫檔、改檔和 Bash 四種工具，以減少 token 用量
+- `ai-drafting`: hybrid drafting
+- `step2shopdrawing`: fully automatic
+- `step2shopdrawing:shop-drafter`: the agent that performs trial reading, verification, drafting and review. It loads only four tools (read file, write file, edit file and Bash) to reduce token usage
 
-Python 套件和 FreeCAD 須依「安裝」一節另外安裝。
+The Python package and FreeCAD must be installed separately as described under "Installation".
 
-不使用外掛時，將 [agents/shop-drafter.md](agents/shop-drafter.md) 複製到 `~/.claude/agents/` 或專案的 `.claude/agents/`，並開啟新的對話。以此方式安裝的代理名稱為 `shop-drafter`。
+Without the plugin, copy [agents/shop-drafter.md](agents/shop-drafter.md) to `~/.claude/agents/` or to the project's `.claude/agents/`, and start a new conversation. An agent installed this way is named `shop-drafter`.
 
-未安裝該代理或 Git for Windows（提供 Bash）時，可改用 `general-purpose` 代理，token 用量較高。批次指令會列出應使用的代理。
+If this agent or Git for Windows (which provides Bash) is not installed, the `general-purpose` agent can be used instead, with higher token usage. The batch command lists the agent to use.
 
-## 授權
+## Use in Codex
 
-MIT。相依套件 PyMuPDF 採 AGPL 與商用雙授權，FreeCAD 採 LGPL。
+Copy the two folders in `skills/` to `~/.agents/skills/`, and start them with `$ai-drafting` or `$step2shopdrawing`. For the steps, see [Installation on macOS](docs/en/macos.md#use-in-codex).
 
-## English
+## License
 
-step2shopdrawing generates dimensioned shop drawings (PDF, DXF) from a single-part STEP file. It rebuilds the part from the dimensions on the drawing and compares the result with the STEP file. If a check fails, the result is marked as failed and the drawing cannot be released.
-
-- **Hybrid drafting:** a person or an AI agent sets views, scale and dimension placement in a short Python script. The program measures the part, writes the dimensions and runs the checks.
-- **Automatic:** one command, with the layout chosen by the program.
-
-Supported parts are flat plates, sheet metal with right-angle bends, and drilled profiles. Requires Python 3.12+ and FreeCAD. See [macOS instructions](README-macOS.md) for Apple Silicon. The interface, documentation and drawings are in Traditional Chinese. The checks use the STEP file as the reference and do not verify the design itself.
-
-MIT licensed. PyMuPDF is dual-licensed under AGPL and a commercial license.
+MIT. The dependency PyMuPDF is dual-licensed under AGPL and a commercial license. FreeCAD is licensed under LGPL.

@@ -16,7 +16,7 @@ if "TRY-06" in N:      # 審查抓過漏列：缺口的尖內角、開口的位�
     c = "import sys, step2shopdrawing as s; sys.path[:0] = [s.__path__[0], s.__path__[0]+'/drafting']; import hybrid as Y, finish as F; C, r = Y.prepare(sys.argv[1], {}); M = r['model']; a = [q['項目'] for q in F.gaps(C, M)]; C['註記'] += [{'文': '四角缺口內角最大 R3', '出處': 'x'}, {'文': '方孔的位置 ±0.5', '出處': 'x'}]; b = F.gaps(C, M); [n.pop('出處') for n in C['註記'][-2:]]; print('結果', a == ['缺口內角', '開口的位置公差'], b == [], len(F.gaps(C, M)) == 2)"; t = (lambda p: (p.stdout+p.stderr).decode("utf-8", "replace"))(subprocess.run([sys.executable, "-c", c, "TRY-06.toml"], cwd=W+"/TRY-06", capture_output=True, env=E)); ok("缺口尖內角、開口位置公差自動列待確認；註記寫了而且有出處就不列", "結果 True True True" in t, t)
     t = open(f"{W}/TRY-06/out/TRY-06/TRY-06_待確認.md", encoding="utf-8").read(); ok("兩項都寫進待確認檔", "- 缺口內角：" in t and "- 開口的位置公差：" in t, t)
 sys.path[:0] = [H+"/../step2shopdrawing", H+"/../step2shopdrawing/drafting"]; import pymupdf, finish
-g = pymupdf.open(); p = g.new_page(); F0 = "C:/Windows/Fonts/msjh.ttc"; q = pymupdf.Point(200, 200); [p.insert_text(q+(0, 90*i), t, fontname="J", fontfile=F0, morph=(q+(0, 90*i), pymupdf.Matrix(a))) for i, (t, a) in enumerate((("2× 90°", 45), ("4× R3", 90), ("6× 20", 0), ("90°", 45)))]
+g = pymupdf.open(); p = g.new_page(); F0 = finish.K.FONT; q = pymupdf.Point(200, 200); [p.insert_text(q+(0, 90*i), t, fontname="J", fontfile=F0, morph=(q+(0, 90*i), pymupdf.Matrix(a))) for i, (t, a) in enumerate((("2× 90°", 45), ("4× R3", 90), ("6× 20", 0), ("90°", 45)))]
 ok("有 × 的字斜著寫會擋，直的、水平的、沒有 × 的不擋", finish.tilted(g) == ["2× 90°"], str(finish.tilted(g))); ok("範例圖沒有斜著的 ×", not any(finish.tilted(pymupdf.open(f)) for f in glob.glob(W+"/*/out/*/*.pdf")))
 # 孔標註的上下偏差、「貫穿」是分開的字。兩個標註撞在一起是一處，不是七處，不能因此換大紙
 def spots(*at):
@@ -37,7 +37,7 @@ import env; q = W+"/圓角方孔"; os.makedirs(q); shutil.copy(H+"/../examples/d
 open(q+"/mk.py", "w", encoding="utf-8").write("""import FreeCAD, Part; V = FreeCAD.Vector; s = Part.makeBox(120, 80, 2)
 for x, y in ((10, 10), (110, 10), (10, 55)): s = s.cut(Part.makeCylinder(2.75, 4, V(x, y, -1)))
 s = s.cut(Part.makeCylinder(4, 4, V(100, 42.5, -1))); b = Part.makeBox(40, 25, 4, V(38, 30, -1)); s.cut(b.makeFillet(2, [e for e in b.Edges if abs(e.tangentAt(e.FirstParameter).z) > .9])).removeSplitter().Solids[0].exportStep("CUT-01.step")""")
-subprocess.run([env.freecad()+"python.exe", "mk.py"], cwd=q, check=True, capture_output=True, env=env.clean()); C = lambda k, v: f'\n["{k}"]\n"值" = "{v}"\n"出處" = "測試用"\n'
+subprocess.run([env.freecad()+env.engine(), "mk.py"], cwd=q, check=True, capture_output=True, env=env.clean()); C = lambda k, v: f'\n["{k}"]\n"值" = "{v}"\n"出處" = "測試用"\n'
 open(q+"/CUT-01.toml", "w", encoding="utf-8").write('"圖號" = "CUT-01"\n"圖名" = "蓋板"\n"日期" = "2026-12-24"\nstep = "CUT-01.step"\n'+C("件數", "2")+C("材料", "鋁 5052-H32")+C("一般公差", "ISO 2768:2026-m"))
 CY = '.dim("Y", 0, 42.5, "right", 1)'; CUT = f"""import pathlib
 from step2shopdrawing.drafting import Drawing
@@ -55,10 +55,10 @@ with Pool(3) as ex: a, b, c = ex.map(lambda q: cut(*q), (("方孔標中心", CUT
 ok("四角有 R 的方孔標中心和大小：通過", a[2].get("status") in ("通過", "待確認"), a[1]); m = W+"/方孔標中心/out/CUT-01/CUT-01_來源.md"; m = open(m, encoding="utf-8").read() if os.path.exists(m) else ""; ok("孔距剛好和方孔的邊同高：來源檔算孔的位置，不說成開口的邊", "沒查的尺寸，孔心位置" in m and "45" in m.split("沒查的尺寸，孔心位置")[1].split("\n")[0] and "沒查的尺寸，輪廓" not in m, m)
 ok("方孔少標一個方向的中心：抓到", b[2].get("status") == "失敗" and "漏標" in b[1], b[1]); ok("這張圖弄壞的都抓得到", c[0] == 0 and "★" not in c[1], c[1])
 # 套件裝到本機後，PYTHONPATH 會指到別的 Python 版本的套件；FreeCAD 不能吃到
-os.makedirs(W+"/外面"); open(W+"/外面/sitecustomize.py", "w", encoding="utf-8").write("import os, sys\nif os.path.exists(os.path.join(os.path.dirname(sys.executable), 'freecad.exe')): os._exit(9)\n"); shutil.copytree(W+"/"+N[0], W+"/外面/件", ignore=shutil.ignore_patterns("_work", "out")); shutil.copy(H+"/../examples/MNT-04.step", W+"/外面"); shutil.copy(H+"/../examples/MNT-04.toml", W+"/外面"); X = dict(E, PYTHONPATH=W+"/外面"+os.pathsep+H+"/..")
+os.makedirs(W+"/外面"); open(W+"/外面/sitecustomize.py", "w", encoding="utf-8").write("import os, sys\nif os.path.exists(os.path.join(os.path.dirname(sys.executable), 'freecad.exe' if os.name == 'nt' else 'freecad')): os._exit(9)\n"); shutil.copytree(W+"/"+N[0], W+"/外面/件", ignore=shutil.ignore_patterns("_work", "out")); shutil.copy(H+"/../examples/MNT-04.step", W+"/外面"); shutil.copy(H+"/../examples/MNT-04.toml", W+"/外面"); X = dict(E, PYTHONPATH=W+"/外面"+os.pathsep+H+"/..")
 P = [subprocess.Popen([sys.executable, *a], cwd=d, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=X) for a, d in (([N[0]+"_draw.py"], W+"/外面/件"), (["-m", "step2shopdrawing", "MNT-04.step", "--plan-only", "--out", "out"], W+"/外面"))]; L = [p.communicate()[0].decode("utf-8", "replace") for p in P]
 ok("外面的 PYTHONPATH 不影響 FreeCAD（混合製圖、全自動）", os.path.exists(f"{W}/外面/件/out/{N[0]}/{N[0]}.pdf") and os.path.exists(W+"/外面/out/_work/MNT-04/plan.json"), "\n".join(L))
-sys.path.insert(0, H+"/../step2shopdrawing"); import env; F = env.freecad()+"python.exe"; L = os.path.abspath(H+"/../step2shopdrawing/drafting"); n = N[0]      # 手工畫法在 FreeCAD 裡跑的兩支工具
+sys.path.insert(0, H+"/../step2shopdrawing"); import env; F = env.freecad()+env.engine(); L = os.path.abspath(H+"/../step2shopdrawing/drafting"); n = N[0]      # 手工畫法在 FreeCAD 裡跑的兩支工具
 for t, c, w in (("看零件", ["step_survey.py", f"{n}.step"], "實體數"), ("投影", ["project_views.py", f"{n}.step", "_v.json", "front=0,0,-1/1,0,0"], "front")):
     r = subprocess.run([F, L+"/"+c[0], *c[1:]], cwd=f"{W}/{n}", capture_output=True, env=E); o = (r.stdout+r.stderr).decode("utf-8", "replace"); ok(f"手工畫法的{t}工具跑得動", r.returncode == 0 and w in o and "Traceback" not in o, o)
 print("\n全部通過" if not bad else f"\n{len(bad)} 項沒過"); sys.exit(1 if bad else 0)

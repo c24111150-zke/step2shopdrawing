@@ -17,7 +17,15 @@ description: 從 STEP 檔畫出可送加工的工程圖（PDF、DXF）。混合�
 你不能自己寫字、打數字或改紀錄。格式不合時程式會報錯，不會出圖。標準：加工廠只看 PDF 就做得出來。
 
 ## 安裝
-在 macOS 依專案根目錄 README-macOS.md 安裝本機版本，執行 doctor 後跳過下方 Windows 安裝命令。需要 Python 3.12 以上。沒裝的話先告訴使用者要裝什麼：
+Windows 和 macOS（Apple Silicon）都能用。需要 Python 3.12 以上。沒裝的話先告訴使用者要裝什麼。
+
+macOS（Apple Silicon）：裝進虛擬環境，之後每個指令都用這個環境的 `python`。
+```zsh
+brew install --cask freecad      # 或從官網下載，放進「應用程式」
+python3 -m venv .venv && source .venv/bin/activate
+python -m pip install git+https://github.com/c24111150-zke/step2shopdrawing
+```
+Windows：
 ```powershell
 winget install FreeCAD.FreeCAD
 python -m pip install git+https://github.com/c24111150-zke/step2shopdrawing
@@ -32,7 +40,7 @@ python -m step2shopdrawing.drafting batch A.toml B.toml 資料夾
 一個指令做完程式能做的：查規格、比對讀過的註記、出圖、自測、看審查到哪。每張圖印一行，要派代理的事連提示詞一起印在最後。
 1. 先照步驟 1 填好每件的設定檔，再執行。
 2. 照「接下來」做。寫著「派」的，把提示詞原文交給新的代理，不加說明；可以同時派。一張圖一位代理，做完就不再用。
-   - 代理用 `shop-drafter`（從外掛裝的叫 `step2shopdrawing:shop-drafter`），試讀、核對、畫圖、審查都用它。它開場載入的內容少，比較省。清單裡沒有它，或它不能執行指令，就用 general-purpose，提示詞相同。
+   - 代理用 `shop-drafter`（從外掛裝的叫 `step2shopdrawing:shop-drafter`），試讀、核對、畫圖、審查都用它。它開場載入的內容少，比較省。清單裡沒有它，或它不能執行指令，就用 general-purpose，提示詞相同。Codex 沒有這兩種代理，派新的子代理；不能派就請使用者把提示詞貼到新對話。
    - 它不能自己載入 skill，所以畫圖的提示詞要把【說明】換成這份 SKILL.md 的完整路徑。
 3. 都做完再執行同一個指令，直到每張都是「可以送加工」。沒變的圖不會重畫、重測或重審。
 4. 印出「停下來」就停，把剩下的問題告訴使用者。放行由使用者決定。

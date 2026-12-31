@@ -337,9 +337,8 @@ def crossing(D):
                 if v._v.inside((v._ax[0][1]*q[0], v._ax[1][1]*q[1])) and (abs(a[0]-z[0]) < .01 and abs(a[0]-c[0]) < r and min(a[1], z[1]) < c[1]-r and c[1]+r < max(a[1], z[1]) or abs(a[1]-z[1]) < .01 and abs(a[1]-c[1]) < r and min(a[0], z[0]) < c[0]-r and c[0]+r < max(a[0], z[0])): out[v.name, t] += 1
     return [f"「{n}」的尺寸線「{t}」穿過 {k} 個孔" for (n, t), k in out.items()]
 def svg(D, fn):
-    from PIL import ImageFont
-    family = html.escape(ImageFont.truetype(K.FONT, 12).getname()[0])
     """標題欄的字另存一份，給專案的交件檢查讀"""
+    from PIL import ImageFont; family = html.escape(ImageFont.truetype(K.FONT, 12).getname()[0])
     import xml.etree.ElementTree as ET; N = "{http://www.w3.org/2000/svg}"; ED = "{https://www.freecad.org/wiki/index.php?title=Svg_Namespace}editable"; o = [f'<svg xmlns="http://www.w3.org/2000/svg" xmlns:freecad="https://www.freecad.org/wiki/index.php?title=Svg_Namespace" width="{D.w}mm" height="{D.h}mm" viewBox="0 0 {D.w} {D.h}">']
     def walk(e, st):
         st = {**st, **dict(q.split(":", 1) for q in (e.get("style") or "").replace(" ", "").split(";") if ":" in q)}

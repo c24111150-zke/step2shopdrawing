@@ -2,7 +2,7 @@
 用法：FreeCAD 的 python.exe step_survey.py 零件.step"""
 import os, sys, collections
 if hasattr(sys.stdout, "reconfigure"): sys.stdout.reconfigure(encoding="utf-8")
-sys.path.append(os.path.dirname(sys.executable))
+B = os.path.dirname(sys.executable); sys.path += [B, os.path.dirname(B)+'/lib']      # Windows 在 bin，Mac 在 lib
 import FreeCAD, Part
 import os, sys, collections      # FreeCAD 26.3 匯入時會清掉主程式先匯入的名稱，所以再匯入一次
 s = Part.Shape(); s.read(sys.argv[1])

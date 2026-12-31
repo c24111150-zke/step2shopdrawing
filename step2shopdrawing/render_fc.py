@@ -48,7 +48,8 @@ def run(plan, out):
             if len(P) == 2 and isinstance(e.Curve, (Part.Line, Part.LineSegment)) and any(all(abs(a[k]-c) < .01 for a in P) for k, c in q['cuts']): v.formatGeometricEdge(i, 1, .18, (0., 0., 0., 0.), False)
     for i, d in enumerate(R['dims']):
         v, q = VW[d['view']]; c = q['ctr']; r = [ref(doc, v, p[0]-c[0], p[1]-c[1]) for p in (d['p1'], d['p2'])]; o = doc.addObject('TechDraw::DrawViewDimension', f'Dim{i+1}'); o.Type = d['type']; o.References2D = [(v, x) for x in r]; pg.addView(o); n = len(d['text'].strip('()').partition('.')[2]); f = f'%.{n}f'; o.FormatSpec = f'({f})' if d['ref'] else f; o.Arbitrary = False
-        if d['tol']: o.EqualTolerance = False; o.OverTolerance = d['tol'][2]; o.UnderTolerance = d['tol'][3]; o.FormatSpecOverTolerance = '%+.1f'; o.FormatSpecUnderTolerance = '%+.1f'
+        if d['tol'] and env.ONE_LINE: o.FormatSpec += f' {d["tol"][1]}'
+        elif d['tol']: o.EqualTolerance = False; o.OverTolerance = d['tol'][2]; o.UnderTolerance = d['tol'][3]; o.FormatSpecOverTolerance = '%+.1f'; o.FormatSpecUnderTolerance = '%+.1f'
         vo = o.ViewObject; vo.Font = FONT; vo.Fontsize = 3.5; vo.Arrowsize = 2.5; vo.LineWidth = .18; doc.recompute(); o.X = d['pos'][0]-q['page'][0]; o.Y = q['page'][1]-d['pos'][1]; meas.append((o, d))
     N = [q for q in R['prim'] if q['k'] == 'text' and q['tag'] == 'note']
     if N:

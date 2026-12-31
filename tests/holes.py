@@ -32,7 +32,7 @@ save("壞_方管沉頭", C.cut(cone(9, 11.5, 1.25, (30, 20, 38.75)))); save("壞
 # 忘寫攻牙：Ø2.5 是 M3 的底孔
 save("牙_沒寫", A.cut(cyl(2.5, 5, (150, 150, -1))).cut(cyl(4.2, 5, (200, 150, -1))))
 """
-open(W+"/mk.py", "w", encoding="utf-8").write(MK); subprocess.run([env.freecad()+"python.exe", W+"/mk.py", W], check=True, env=env.clean()); N = sorted(f[:-5] for f in os.listdir(W) if f.endswith(".step"))
+open(W+"/mk.py", "w", encoding="utf-8").write(MK); subprocess.run([env.freecad()+env.engine(), W+"/mk.py", W], check=True, env=env.clean()); N = sorted(f[:-5] for f in os.listdir(W) if f.endswith(".step"))
 TUBE = '\n["型材"]\n"名稱" = "40×40×2 方管"\n"出處" = "測試用"\n'; toml = lambda n, more="", s=None: open(f"{W}/{n}.toml", "w", encoding="utf-8", newline="\n").write(f'"圖號" = "{n}"\n"圖名" = "測試件"\n"日期" = "2026-12-30"\nstep = "{s or n}.step"\n'+more)
 def py(*a): q = subprocess.run([sys.executable, *a], cwd=W, capture_output=True, env=E); return q.returncode, (q.stdout+q.stderr).decode("utf-8", "replace")
 for n in N: toml(n, TUBE if "方管" in n else "")

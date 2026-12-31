@@ -25,7 +25,7 @@ class View:
         d = s.u if k == 0 else s.v; i, sg = G.axis_name(d); L = (s.w, s.h)[k]; return (i, round(c if sg > 0 else L-c, 4))
 class Block:
     """一塊可以整塊搬動的圖面：視圖＋它的標註"""
-    def __init__(s, name): s.name = name; s.p = Page(3000, 3000); s.p.inner = (-1500, -1500, 1500, 1500); s.p.tb = (9e3, 9e3, 9e3, 9e3); s.views = []; s.dims = []
+    def __init__(s, name): s.name = name; s.p = Page(3000, 3000); s.p.inner = (-1500, -1500, 1500, 1500); s.p.tb = (9e3, 9e3, 9e3, 9e3); s.views = []; s.dims = []; s.long = []
     def bbox(s):
         x = []; y = []
         for q in s.p.prim:
@@ -127,7 +127,7 @@ def band(ctx, b, v, side, ent, level, runs=(), origin=True, h=TH):
 def lin(ctx, b, v, k, c1, c2, at, st1, st2, h=DH, ref=False, tol=None, rec=True, txt=None):
     """一般線性尺寸。k=0 水平量、1 垂直量；at＝尺寸線的紙面座標；st＝延伸線起點（另一軸的視圖座標）"""
     c1, c2, st1, st2 = (c1, c2, st1, st2) if c1 < c2 else (c2, c1, st2, st1); d = c2-c1; t = txt or num(d); t0 = f'({t})' if ref else t
-    A, B = (v.pg((c1, st1)), v.pg((c2, st2))) if k == 0 else (v.pg((st1, c1)), v.pg((st2, c2))); full = t0+('' if not tol else f'  {tol[1]}'); L = d*v.s; w = tw(t0, h)+(tw(tol[0], h*.72)+1 if tol else 0)
+    A, B = (v.pg((c1, st1)), v.pg((c2, st2))) if k == 0 else (v.pg((st1, c1)), v.pg((st2, c2))); full = t0+('' if not tol else f'  {tol[1]}'); L = d*v.s; w = tw(full, h) if tol and env.ONE_LINE else tw(t0, h)+(tw(tol[0], h*.72)+1 if tol else 0)
     real = L > w+8 and not txt and abs(float(num(d))-d) < 1e-6 or (L > w+8 and not txt)
     if k == 0:
         sg = 1 if at > A[1] else -1; e = [((x, y+sg*.9), (x, at+sg*1.6)) for x, y in (A, B)]; mid = ((A[0]+B[0])/2, at); tx, ty = mid[0], at-1.1
@@ -140,6 +140,7 @@ def lin(ctx, b, v, k, c1, c2, at, st1, st2, h=DH, ref=False, tol=None, rec=True,
         bx = (tx-w/2, ty-h*1.1, tx+w/2, ty+h*.3) if k == 0 else (tx-h*1.1, ty-w/2, tx+h*.3, ty+w/2)
         if tol: bx = (bx[0]-1, bx[1]-1.5, bx[2]+1, bx[3]+.5) if k == 0 else (bx[0]-1.5, bx[1]-1, bx[2]+.5, bx[3]+1)
         b.p.box.append(bx); b.p.prim.append(dict(k='ptext', t=full, x=tx, y=ty, h=h, rot=0 if k == 0 else -90))
+        if tol and env.ONE_LINE: b.long.append((b.dims[-1], b.p.prim[-1], len(b.p.box)-1, k, (L-w)/2-4))
     else:      # 太窄：箭頭在外側，字放旁邊
         for a, z in e: b.p.line([a, z])
         if k == 0:
@@ -153,6 +154,17 @@ def lin(ctx, b, v, k, c1, c2, at, st1, st2, h=DH, ref=False, tol=None, rec=True,
             if L > w+1.5 and L > 6: b.p.text(full, at-1, (y0+y1)/2, h, 'middle', -90, tag='lin')
             else: b.p.text(full, at+h*.4, y0-5.6 if L <= 6 else y0-1.2, h, 'start', -90, tag='lin')
     if rec: ctx.add(t='lin', a=v.node(k, c1), b=v.node(k, c2), text=t0, val=float(t) if not txt else d, how='線性', ctr=(ctx.hole_at(v, k, c1) or ctx.hole_at(v, k, c2)) and all(ctx.hole_at(v, k, c) or min(abs(c), abs(c-(v.w, v.h)[k])) < .01 for c in (c1, c2)), ref=ref, tol=tol, view=v.name)
+
+def slide(b):
+    """公差寫成一行的尺寸比較長：被別的線穿過時，沿著尺寸線移到沒有線的地方。整塊畫完才做，後面加的線才算得到"""
+    S = np.array(b.p.seg, float).reshape(-1, 4)
+    for d, q, i, k, room in b.long:
+        x0, y0, x1, y1 = b.p.box[i]; e = (.3, .3, -.3, -.8) if k == 0 else (.3, .3, -.8, -.3)
+        for o in sorted((g*n for n in range(int(max(room, 0))+1) for g in (1, -1)), key=abs):
+            m = (o, 0) if k == 0 else (0, o); B = (x0+m[0], y0+m[1], x1+m[0], y1+m[1])
+            if seg_box(S, *(a+c for a, c in zip(B, e))) or any(B[0] < z[2] and z[0] < B[2] and B[1] < z[3] and z[1] < B[3] for j, z in enumerate(b.p.box) if j != i): continue
+            d['pos'] = (d['pos'][0]+m[0], d['pos'][1]+m[1]); q['x'] += m[0]; q['y'] += m[1]; b.p.box[i] = B; break
+    b.long = []
 
 def leader(b, tip, txt, dirs, h=DH, r=0, dot=False, far=(9, 14, 20, 28, 38, 50, 65), dry=False):
     """引線標註：找一個不壓字、少壓線的位置"""
@@ -377,7 +389,7 @@ def face_block(ctx, name, v, faces, R, cfg, main=True, axes=(0, 1), long_bar=Fal
         t = ('%+g' % q['上'], '%+g' % q['下'], f"({q['上']:+.1f}/{q['下']:+.1f})")
         if kk == 0: dep['bottom'] = max(dep['bottom'], 2)+9; lin(ctx, b, v, 0, a, c, v.Y+dep['bottom'], min(oa), min(oc), tol=(f"{q['上']:+.1f}", t[2], q['上'], q['下']))
         else: dep['right'] = max(dep['right'], 2)+9; lin(ctx, b, v, 1, a, c, v.X+W*s+dep['right'], max(oa), max(oc), tol=(f"{q['上']:+.1f}", t[2], q['上'], q['下']))
-    bbox_dims(ctx, b, v, dep['top'], dep['left'], dep['right'], dep['bottom'], ax, ln, base=17 if R['kind'] == 'bent' and name == 'main' else 10); b.dep = dep; b.F = F; b.grp = grp; b.loops = L; b.long_v = got.get(1) if long_bar else None
+    bbox_dims(ctx, b, v, dep['top'], dep['left'], dep['right'], dep['bottom'], ax, ln, base=17 if R['kind'] == 'bent' and name == 'main' else 10); slide(b); b.dep = dep; b.F = F; b.grp = grp; b.loops = L; b.long_v = got.get(1) if long_bar else None
     # 缺口的局部放大
     by = defaultdict(list)
     for c in cl: by[c['sig']].append(c)

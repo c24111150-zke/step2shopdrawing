@@ -39,7 +39,7 @@ if len(sys.argv) > 1 and sys.argv[1] == 'make':
         s = s.cut(Part.makeCompound(C)).removeSplitter(); s = s.Solids[0]; s.exportStep(f'{D}/FZ-{n:02d}{kind.upper()}.step')
     sys.exit()
 sys.stdout.reconfigure(encoding='utf-8'); seed = sys.argv[1] if len(sys.argv) > 1 else '1'; N = sys.argv[2] if len(sys.argv) > 2 else '12'; D = f'{H}/_tmp/fuzz_{seed}'; os.makedirs(D, exist_ok=True)
-subprocess.run([FC+'python.exe', H+'/fuzz.py', 'make', D, seed, N], check=True); T = []
+subprocess.run([FC+env.engine(), H+'/fuzz.py', 'make', D, seed, N], check=True, env=env.clean()); T = []
 for f in sorted(os.listdir(D)):
     if f.endswith('.step'):
         n = f[:-5]; src = '"出處" = "工具測試用，不是真的零件"\n'; T.append(f'{D}/{n}.toml'); open(T[-1], 'w', encoding='utf-8').write(f'"圖號" = "{n}"\n"圖名" = "測試件"\n"版次" = "A"\n"日期" = "2026-12-23"\n\n["件數"]\n"值" = 1\n{src}\n["材料"]\n"值" = "鋁"\n{src}\n["一般公差"]\n"值" = "ISO 2768:2026-m"\n{src}')

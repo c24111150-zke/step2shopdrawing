@@ -36,3 +36,41 @@ jobs:
       - uses: actions/upload-artifact@v5
         if: always()
         with: { name: "out-${{ matrix.tag }}-${{ matrix.part }}", path: "tests/_tmp/**/out/**/*.p*" }
+  macos:
+    runs-on: macos-15
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { part: examples, tests: "docs tol text run" }
+          - { part: parts, tests: "dxf holes keydims tube" }
+          - { part: drafting, tests: "drafting" }
+          - { part: review, tests: "review notes" }
+          - { part: batch, tests: "batch" }
+          - { part: fuzz, tests: "fuzz" }
+    name: macOS FreeCAD 26.3 ${{ matrix.part }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: { python-version: "3.12" }
+      - name: 安裝 FreeCAD（官方發行檔）
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          gh release download 26.3 -R FreeCAD/FreeCAD -p "FreeCAD_26.3-macOS15-arm64.dmg" -D "$RUNNER_TEMP"
+          hdiutil attach "$RUNNER_TEMP/FreeCAD_26.3-macOS15-arm64.dmg" -nobrowse -readonly -mountpoint "$RUNNER_TEMP/fc" | tail -1
+          cp -R "$RUNNER_TEMP/fc/FreeCAD.app" /Applications/
+          hdiutil detach "$RUNNER_TEMP/fc"
+      - run: pip install .
+      - run: step2shopdrawing doctor
+      - name: 測試
+        run: |
+          bad=0
+          for t in ${{ matrix.tests }}; do
+            echo "== $t"
+            if [ "$t" = fuzz ]; then python tests/fuzz.py 7 16 || bad=1; else python "tests/$t.py" || bad=1; fi
+          done
+          exit $bad
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with: { name: "out-macos-${{ matrix.part }}", path: "tests/_tmp/**/out/**/*.p*" }
