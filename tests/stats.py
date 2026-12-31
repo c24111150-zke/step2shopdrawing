@@ -8,6 +8,10 @@ def ok(n, c, t=''):
 SECRET = ['ming.wang', 'SECRET-PROMPT', '123456789012', 'secret@example.com', 'my-branch', '王小明']
 W = os.path.realpath(tempfile.mkdtemp(prefix='ming.wang_王小明_')).replace('\\', '/'); H, X = W+'/claude', W+'/codex'; E = dict(os.environ, CLAUDE_CONFIG_DIR=H, CODEX_HOME=X, PYTHONIOENCODING='utf-8', PYTHONPATH=R); os.environ.update(CLAUDE_CONFIG_DIR=H, CODEX_HOME=X)
 def cli(*a, cwd=W): q = subprocess.run([sys.executable, '-m', 'step2shopdrawing', 'stats', *a], cwd=cwd, capture_output=True, env=E, timeout=600); return q.returncode, (q.stdout+q.stderr).decode('utf-8', 'replace')
+def raw_chip():
+    if T.env.MAC: return T.sysctl('machdep.cpu.brand_string')
+    import winreg
+    with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r'HARDWARE\DESCRIPTION\System\CentralProcessor\0') as k: return winreg.QueryValueEx(k, 'ProcessorNameString')[0]
 at = lambda s: f'2026-12-31T04:{s//60:02d}:{s%60:02d}.000Z'
 def write(f, L): os.makedirs(os.path.dirname(f), exist_ok=True); open(f, 'w', encoding='utf-8').write('\n'.join(json.dumps(x, ensure_ascii=False) for x in L)+'\n{"寫到一半')
 try:
@@ -38,7 +42,8 @@ try:
     body = lambda x: '### stats JSON\n\n```json\n'+(x if isinstance(x, str) else json.dumps(x, ensure_ascii=False, indent=1))+'\n```\n\n### 確認\n\n- [X] ok'; bad = lambda **k: bool(C.read(body(dict(d, **k)))[1])
     ok('正常的回報會收', C.read(body(d)) == (d, [])); ok('多欄位、路徑、連結、假模型名、負數、不是 JSON 都不收', all([bad(name='王小明'), bad(chip='Apple M4 | [x](http://x)'), bad(chip='C:/Users/a'), bad(os='Windows 11\n| x'), bad(models=[dict(d['models'][0], model='<b>x</b>')]), bad(models=[dict(d['models'][0], input=-1)]), bad(models=[]), bad(minutes=True), bad(speed_s=['x']), bool(C.read(body('你好'))[1]), bool(C.read(body('[1]'))[1]), bool(C.read(None)[1])]))
     g = dict(d, reviewed=True, speed_s=[9, 5, 7]); h = dict(g, minutes=7.0, speed_s=[8]); z = C.table([(1, g), (2, h), (3, g), (4, d)]); ok('同一份貼兩次只算一次；取中位數；審查沒通過的不比 token', '| 7.5 | 2 |' in z and '| CMP-01 | Claude Code | claude-opus-5-6 |' in z and '| 6 |' in z and '有效 3 筆，其中審查沒通過、不列入 token 比較的 1 筆' in z, z)
+    N = {'INTEL(R) XEON(R) PLATINUM 8573C': 'INTEL XEON PLATINUM 8573C', '13th Gen Intel(R) Core(TM) i7-13700H': '13th Gen Intel Core i7-13700H', 'AMD EPYC 7763 64-Core Processor                ': 'AMD EPYC 7763 64-Core Processor', 'Apple M1 (Virtual)': 'Apple M1 (Virtual)', 'Snapdragon(R) X Elite - X1E78100': 'Snapdragon X Elite - X1E78100', 'C:/Users/ming.wang': '其他'}; ok('晶片名稱：各家寫法都收，不像晶片的寫其他', all(T.chip(a) == b for a, b in N.items()), {a: T.chip(a) for a in N})
     # 真的量一次
-    c, t = cli(A, '--client', 'claude', '--runs', '1'); d = json.load(open(f, encoding='utf-8')); ok(f"真的量電腦速度：{d['speed_s']} 秒，{d['chip']}，{d['os']}，FreeCAD {d['freecad']}", c == 0 and len(d['speed_s']) == 1 and d['speed_s'][0] > 1 and d['chip'] != '其他' and d['freecad'] != '未知' and T.problems(d) == [], t)
+    c, t = cli(A, '--client', 'claude', '--runs', '1'); d = json.load(open(f, encoding='utf-8')); ok(f"真的量電腦速度：{d['speed_s']} 秒，{d['chip']}，{d['os']}，FreeCAD {d['freecad']}", c == 0 and len(d['speed_s']) == 1 and d['speed_s'][0] > 1 and d['chip'] != '其他' and d['freecad'] != '未知' and T.problems(d) == [], t+'\n這台的晶片名稱：'+raw_chip())
 finally: shutil.rmtree(W, ignore_errors=True)
 print('\n統計：'+('全部通過' if not fail else f'{fail} 項沒過')); sys.exit(1 if fail else 0)

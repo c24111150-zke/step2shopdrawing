@@ -15,7 +15,7 @@ num = lambda lo, hi: lambda v: isinstance(v, (int, float)) and not isinstance(v,
 whole = lambda lo, hi: lambda v: isinstance(v, int) and not isinstance(v, bool) and lo <= v <= hi
 text = lambda p: lambda v: isinstance(v, str) and bool(re.fullmatch(p, v))
 FIELDS = dict(schema=lambda v: v == SCHEMA, tool=text(r'\d+(\.\d+){1,3}'), part=lambda v: v in PARTS, status=lambda v: v in ('通過', '待確認', '失敗', '沒有圖'), reviewed=lambda v: isinstance(v, bool),
-    os=text(r'(Windows|macOS) [\d.]{1,20}'), chip=text(r'(Apple|Intel|AMD|Snapdragon|其他)[A-Za-z0-9 ()@.+\-]{0,60}'), cores=whole(1, 1024), ram_gb=whole(1, 8192), freecad=text(r'\d+(\.\d+){1,3}|未知'),
+    os=text(r'(Windows|macOS) [\d.]{1,20}'), chip=text(r'(?i:Apple|Intel|AMD|Snapdragon|Qualcomm|其他|\d+th Gen Intel)[A-Za-z0-9 ()@.+\-]{0,60}'), cores=whole(1, 1024), ram_gb=whole(1, 8192), freecad=text(r'\d+(\.\d+){1,3}|未知'),
     speed_s=lambda v: isinstance(v, list) and len(v) <= 20 and all(num(0, 36000)(x) for x in v), client=lambda v: v in ('Claude Code', 'Codex'), client_version=text(r'\d+(\.\d+){1,3}|未知'),
     conversations=whole(1, 10000), minutes=num(0, 100000), models=lambda v: isinstance(v, list) and 0 < len(v) <= 20 and all(isinstance(m, dict) and set(m) == {'model', *KINDS} and (m['model'] == '其他' or text(MODEL.pattern)(m['model'])) and all(whole(0, 10**12)(m[k]) for k in KINDS) for m in v))
 def problems(d):
