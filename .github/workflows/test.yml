@@ -48,7 +48,8 @@ jobs:
           - { part: drafting, tests: "drafting" }
           - { part: review, tests: "review notes" }
           - { part: batch, tests: "batch" }
-          - { part: fuzz, tests: "fuzz" }
+          - { part: fuzz-7, tests: "fuzz", seed: "7" }
+          - { part: fuzz-new, tests: "fuzz", seed: "${{ github.run_number }}0" }
     name: macOS FreeCAD 26.3 ${{ matrix.part }}
     steps:
       - uses: actions/checkout@v5
@@ -68,7 +69,7 @@ jobs:
           bad=0
           for t in ${{ matrix.tests }}; do
             echo "== $t"
-            if [ "$t" = fuzz ]; then python tests/fuzz.py 7 16 || bad=1; else python "tests/$t.py" || bad=1; fi
+            if [ "$t" = fuzz ]; then python tests/fuzz.py ${{ matrix.seed }} 16 || bad=1; else python "tests/$t.py" || bad=1; fi
           done
           exit $bad
       - uses: actions/upload-artifact@v5

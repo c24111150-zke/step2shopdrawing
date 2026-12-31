@@ -8,5 +8,8 @@ t('隔 2 mm 的兩個代號被併成一行，劃掉', check.leftover([C1, C2], [
 t('併成一行但只有一個在排版清單，留著', check.leftover([C1], [(one, [C1, C2])]), [one])
 t('同一個位置印兩次，第二個留著', check.leftover([C1], [(C1, [C1]), (C1, [C1])]), [C1])
 t('內容不同，留著', check.leftover([C1], [(('D', C1[1]), [('D', C1[1])])]), [('D', C1[1])])
+m = lambda *v: [x/check.MM for x in v]; L = dict(bbox=m(120.08, 104.48, 126.19, 107.71), spans=[dict(text='C C', bbox=m(120.08, 104.48, 126.19, 107.71))]); P = check.pieces(L, [(*m(120.08, 104.48, 122.71, 107.71), 'C'), (*m(123.56, 104.48, 126.19, 107.71), 'C'), (*m(145.08, 104.48, 147.71, 107.71), 'C')]); w = ('C C', check.shrink('C C', L['bbox']))      # Mac 實際印出來的位置
+t('Mac 併成一段的兩個代號，拆開後劃掉', (len(P), check.leftover([C1, C2], [(w, P)])), (2, []))
+t('併成一段但只有一個在排版清單，留著', check.leftover([C1], [(w, P)]), [w])
 b = check.shrink('C', [340.7, 316.0, 346.8, 328.1]); t('單一字母照橫字縮框', b[1] > 316*check.MM+.5, True)
 print('\n文字比對：'+('全部通過' if not bad else f'{bad} 項沒過')); sys.exit(1 if bad else 0)

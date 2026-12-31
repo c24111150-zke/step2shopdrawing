@@ -104,6 +104,12 @@ def shrink(t, b):      # PDF 字框（pt）縮到實際數字大小（mm）
     b = [v*MM for v in b]; w, h = b[2]-b[0], b[3]-b[1]
     return [b[0]+.2, b[1]+h*.22, b[2]-.2, b[3]-h*.22] if w > h*.9 or len(t) < 2 else [b[0]+w*.22, b[1]+.2, b[2]-w*.22, b[3]-.2]
 
+def pieces(l, words):
+    """一行字拆成幾塊。PDF 有分段就照分段；Mac 會把隔很近的兩個代號併成一段「C C」，這時照空格拆。words：這一頁的 get_text('words')"""
+    S = [(s['text'].strip(), s['bbox']) for s in l['spans'] if s['text'].strip()]; x0, y0, x1, y1 = l['bbox']
+    if len(S) == 1 and ' ' in S[0][0]: S = [(w[4], w[:4]) for w in words if x0-.1 <= (w[0]+w[2])/2 <= x1+.1 and y0-.1 <= (w[1]+w[3])/2 <= y1+.1]
+    return [(t, shrink(t, b)) for t, b in S]
+
 def leftover(T, lines):
     """FreeCAD 26 起，圖框裡的字在 PDF 也是文字（1.1 是線條），會和排版清單的同一個字重複：位置和內容都相同的一對一劃掉，多出來的留著檢查。
     lines：[(整行, [行內每一段])]。PDF 會把同一高度的兩個字併成一行，整行對不上時改用每一段對，全部對上才劃掉。"""
@@ -128,10 +134,10 @@ def look(R, pdf, svg):
     if abs(g.rect.width*MM-W) > 1 or abs(g.rect.height*MM-H) > 1: bad.append('PDF 紙張大小不對')
     T = [(q['t'], q['box']) for q in R['prim'] if q['k'] == 'text' and q['tag'] != 'note']; words = [(w[4], [v*MM for v in w[:4]]) for w in g.get_text('words')]
     inner = lambda b: b[0] > 20 and b[2] < W-10 and b[1] > 10 and b[3] < H-10 and not (b[0] > W-190 and b[1] > H-70)
-    lines = [l for b in g.get_text('dict')['blocks'] for l in b.get('lines', [])]; dimT = []
+    lines = [l for b in g.get_text('dict')['blocks'] for l in b.get('lines', [])]; W_ = g.get_text('words'); dimT = []
     for l in lines:
         t = ''.join(s['text'] for s in l['spans']).strip()
-        if t and inner([v*MM for v in l['bbox']]): dimT.append(((t, shrink(t, l['bbox'])), [(s['text'].strip(), shrink(s['text'].strip(), s['bbox'])) for s in l['spans'] if s['text'].strip()]))
+        if t and inner([v*MM for v in l['bbox']]): dimT.append(((t, shrink(t, l['bbox'])), pieces(l, W_)))
     rest = leftover(T, dimT)
     A = T+rest
     for i, (a, p) in enumerate(A):
