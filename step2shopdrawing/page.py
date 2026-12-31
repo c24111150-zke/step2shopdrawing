@@ -1,8 +1,8 @@
 """圖紙：放線、字、箭頭，記住佔用位置，找空位。單位 mm，y 向下。"""
 import math, numpy as np
 from PIL import ImageFont
-from env import FONT
-EM = 1/.7734; _F = ImageFont.truetype(FONT, 1000)   # 正黑體：數字高 = 0.7734 字身
+from env import FONT, MAC
+EM = 1/(.729 if MAC else .7734); _F = ImageFont.truetype(FONT, 1000)   # 數字高佔字身多少：正黑體 0.7734；Mac 的黑體-繁 0.729，用 FreeCAD 寫的尺寸數字量的（3.5 mm 高印成 13.61 pt）
 def tw(s, h): return _F.getlength(s)/1000*h*EM
 class Page:
     def __init__(s, W, H): s.W, s.H = W, H; s.prim = []; s.box = []; s.seg = []; s._a = None; s.inner = (20, 10, W-10, H-10); s.tb = (W-193, H-79, W-10, H-10)
