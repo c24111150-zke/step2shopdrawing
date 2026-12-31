@@ -148,6 +148,29 @@ The automatic checks use the STEP file as the reference. Passing the checks does
 
 No physical part machined from a drawing made by this tool is currently available for verification.
 
+## Time and token usage
+
+Measured with an AI agent running hybrid drafting, from reading the requirements until the independent review passed:
+
+| Part | Time | Total tokens | Uncached input | Cache write | Cache read | Output |
+|---|---|---|---|---|---|---|
+| Flat plate 80×50×5, 5 holes | 5.9 min | 4.01 M | 108 | 0.282 M | 3.704 M | 0.022 M |
+| U-shaped sheet metal part 160×80, holes in three faces | 11.7 min | 7.19 M | 152 | 0.415 M | 6.725 M | 0.049 M |
+
+Tokens used by each step:
+
+| Part | Main conversation (configuration file, assigning agents) | Trial reading of notes (3 agents) | Drafting | Review |
+|---|---|---|---|---|
+| Flat plate | 3.03 M | 0.21 M | 0.32 M | 0.44 M |
+| U-shaped sheet metal part | 5.27 M | 0.22 M | 1.05 M | 0.65 M |
+
+- Conditions: 2026-12-30, version 1.2.0, Windows, Claude Code, model Claude Opus 5.6. Each part was measured once. Both passed the review the first time.
+- More than 92% of the tokens are cache reads, which usually cost less than regular input. To estimate the cost, apply the four prices separately.
+- Usage depends on the model, the complexity of the part and the number of revisions. Other models and Codex have not been measured.
+- The tool itself does not call an AI and does not record tokens. The figures were compiled from the Claude Code conversation logs.
+
+In the fully automatic method, drafting and checking use no tokens. The five examples take 51 seconds in total (Windows, `--jobs 2`). Tokens are used only when an AI fills in the configuration files or performs the review.
+
 ## Documentation
 
 - [Installation on macOS](docs/en/macos.md): installation on a Mac, Codex setup and what has been tested

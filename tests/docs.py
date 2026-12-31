@@ -8,7 +8,8 @@ EN = {"README.zh-TW": "README", "docs/macOS安裝": "docs/en/macos", "docs/設�
 def same(a, b):
     """改了一種語言、忘了另一種，就找得出來"""
     head = lambda t: [len(m) for m in re.findall(r"^(#+) ", strip(t), re.M)]; row = lambda t: len(re.findall(r"^\|", t, re.M)); step = lambda t: len(re.findall(r"^\d+\. ", t, re.M)); code = lambda t: t.count("```")
-    num = lambda t: {x for x in re.findall(r"\d+(?:\.\d+)*", re.sub(r"\]\([^)]*\)", "]", t))}
+    big = lambda t: re.sub(r"([\d.]+) (萬|M)\b", lambda m: f"{float(m[1])*(1 if m[2] == '萬' else 100):g}", t)      # 401 萬 ＝ 4.01 M
+    num = lambda t: {x for x in re.findall(r"\d+(?:\.\d+)*", re.sub(r"\]\([^)]*\)", "]", big(t)))}
     bad = [f"中英文的{n}不同：{f(a)}／{f(b)}" for n, f in (("章節", head), ("表格列數", row), ("步驟數", step), ("程式區塊", code)) if f(a) != f(b)]
     return bad+[f"英文版少了數字 {x}" for x in sorted(num(a)-num(b))]
 def look(path, text=None):

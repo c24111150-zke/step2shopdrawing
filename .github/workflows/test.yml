@@ -37,7 +37,7 @@ jobs:
         if: always()
         with: { name: "out-${{ matrix.tag }}-${{ matrix.part }}", path: "tests/_tmp/**/out/**/*.p*" }
   macos:
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 40
     strategy:
       fail-fast: false
