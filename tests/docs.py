@@ -1,4 +1,4 @@
-"""文件檢查：python tests/docs.py。連結和錨點要存在；中文說明不用口語、擬人和問答式標題；中英文版的章節、表格、程式區塊和數字要一致。"""
+"""文件檢查：python tests/docs.py。連結和錨點要存在；中文說明不用口語、擬人和問答式標題；中英文版的章節、表格、程式區塊和數字要一致；兩個 skill 都要說明製圖方式。"""
 import glob, os, re, sys
 sys.stdout.reconfigure(encoding="utf-8"); R = os.path.dirname(os.path.dirname(os.path.abspath(__file__))).replace("\\", "/")
 WORDS = r"踩過|踩坑|的坑|看懂|弄壞|打架|抓得到|抓什麼|自己比自己|說得出|該省|歡迎接手|本來就|其實|明顯|等於沒|一次問完|分不清|看不懂|認得|值得注意|不僅|不只是|先講結論|先看這|長這樣|走過的路|怎麼用|怎麼做|誰排版|從哪裡看|為什麼|它"
@@ -30,6 +30,12 @@ for p in [R+"/README.md", R+"/README.zh-TW.md"]+sorted(glob.glob(R+"/docs/*.md")
 for a, b in EN.items(): x = same(read(a), read(b)); fail += len(x); print("✗" if x else "✓", a, "和英文版一致"); [print("  ", q) for q in x]
 new = [f for f in glob.glob(R+"/docs/*.md") if "docs/"+os.path.basename(f)[:-3] not in EN]; fail += len(new); [print("✗ 沒有英文版", f) for f in new]
 z = read("docs/公差檢查"); c = bool(same(z.replace("0.283", "0.999"), read("docs/en/tolerance-checks"))) and bool(same(z+"\n## 新的一節\n", read("docs/en/tolerance-checks"))); fail += not c; print("✓" if c else "✗", "找得出中文改了、英文沒改")
+def modes(a, b):
+    """兩個 skill 都要讓 AI 先說明用哪一種製圖方式，而且內容相同"""
+    cut = lambda t: (re.search(r"^## 開始前：選製圖方式，告訴使用者\n(.*?)(?=^## )", t, re.M | re.S) or [0, ""])[1]
+    return bool(cut(a)) and cut(a) == cut(b) and all(w in cut(a) for w in ("混合製圖", "全自動", "token", "圓板", "英吋"))
+A, B = read("skills/ai-drafting/SKILL"), read("skills/step2shopdrawing/SKILL")
+for name, c in (("兩個 skill 都要 AI 先說明製圖方式，內容相同", modes(A, B)), ("找得出只刪掉一邊的說明", not modes(A.replace("## 開始前：選製圖方式，告訴使用者", "## 其他"), B)), ("找得出只改一邊的說明", not modes(A, B.replace("51 秒", "99 秒")))): fail += not c; print("✓" if c else "✗", name)
 for name, t in (("口語", "先看懂零件"), ("問答式標題", "## 自動檢查抓什麼"), ("壞連結", "[x](沒有.md)"), ("壞錨點", "[x](#沒有)")):
     c = bool(look(R+"/README.md", t)); fail += not c; print("✓" if c else "✗", "找得出", name)
 sys.exit(1 if fail else 0)

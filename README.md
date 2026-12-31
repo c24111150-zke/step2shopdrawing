@@ -8,17 +8,29 @@ Generates shop drawings (PDF, DXF) from the STEP file of a single part. The prog
 
 The command messages, configuration keys and text on the drawings are currently in Traditional Chinese only.
 
-## Usage
+## Two drafting methods
+
+The tool provides two drafting methods, which differ in sheet layout, cost and scope:
 
 | | Hybrid drafting (recommended) | Fully automatic |
 |---|---|---|
 | Layout | The AI or the user specifies views, scale, datums and dimension positions in a script | Decided by the program |
 | Execution | One script per part | One command |
 | Sheet layout | Close to manual drafting | Fully dimensioned, harder to read |
+| Time per part | About 6 to 12 minutes, including trial reading of notes and review | 51 seconds for all five examples, review not included |
+| Token usage | About 4.0 M to 7.2 M per part, more than 92% of them cache reads | Drafting and checking use no tokens |
+| Round plates, inch dimensioning | Not supported | Supported; inch dimensioning requires an add-on |
 | When a check does not pass | Only a draft is written | A PDF may remain; the result is marked `失敗` (failed) |
 | Instructions | [SKILL.md](skills/ai-drafting/SKILL.md) (in Chinese), also applies to manual operation | [Fully automatic](#fully-automatic) |
 
-In both methods the program measures the dimensions from the STEP file, and both use the same checking core.
+In both methods the program measures the dimensions from the STEP file, and both use the same checking core. For the test conditions of the time and token figures, see [Time and token usage](#time-and-token-usage).
+
+Choosing a method:
+
+- Hybrid drafting: drawings to be given to a vendor, sheet metal parts, and parts with many holes or dimensions.
+- Fully automatic: flat plates with simple outlines, large numbers of parts, preliminary confirmation of dimensions, and round plates and inch drawings.
+
+When an AI runs the tool, it states the method chosen and the reason before starting. The user can also specify the method directly.
 
 ## Scope
 

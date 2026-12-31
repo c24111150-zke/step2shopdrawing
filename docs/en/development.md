@@ -62,6 +62,59 @@ Modules import each other by short name (`import cfg`), because `plan.py`, `prep
 - When all checks pass but the drawing is wrong, add the check first, then change the program. Do not edit the drawing by hand.
 - When a check gives a false positive, first confirm with values measured from the STEP file, then relax the condition.
 
+## Adding a dimension command to hybrid drafting
+
+A drawing script may use only the commands provided by `hybrid.py`. When the existing commands cannot dimension a shape, a command and the corresponding checks must be added to the program. The outer diameter of a round plate is used as the example below. This example has been tried in a copy of the program, where a round plate 120 mm in diameter with 7 holes produced a drawing and passed the checks, but it has not been merged into the main program.
+
+Each dimensioning command adds a record to `D.R`, and the checking program rebuilds the part from these records. `t` is the type of the record:
+
+| Command | `t` | Content |
+|---|---|---|
+| `dim`, `running`, `chain` | `lin` | Linear dimension |
+| `size` | `size` | Size of holes and openings |
+| `radius` | `rad` | Radius of corners and notches |
+| `bend_radius` | `bend` | Inside bend radius |
+| `bend_angle` | `angle` | Bend angle |
+| `flat` | `flat` | Flat of a D-shaped hole |
+| `thick` | `thick` | Sheet thickness |
+
+The fully automatic method also has `od` (outer diameter), `pcd` (bolt circle diameter) and `ang` (angle of the first hole on the bolt circle). `check.rebuild` can already read these three records; hybrid drafting does not yet have the corresponding commands.
+
+1. Prepare a STEP file of a part that needs the dimension, and confirm that the current program stops or reports a missing dimension.
+2. Remove the existing restriction. The restriction on round plates is the line in `prep_fc.py` that calls `G.disc`.
+3. Confirm that `check.rebuild` can rebuild the shape from the record. If the same type already exists, use its fields; if not, add it to `check.py` first.
+4. Add the command to `View` in `hybrid.py`. The value is taken from the measurements of the STEP file (`D._M`) and is not passed in by the script. Draw linear dimensions with `_put` and leaders with `_leader`. Report `Bad` when the dimension is duplicated or the shape does not match.
+5. Confirm that `_node` can find both end points of the dimension. The existing end points include lines, arcs and centres, but not the edge of a full circle, so the condition `e["t"] == "arc"` must be changed to `(e["t"] == "arc" or 2*r == s._round())`.
+6. Confirm that `measured` in `finish.py` can read the number from the dimension text. This function compares the number with the length of the dimension line, and does not currently accept a linear dimension that starts with `Ø`.
+7. Add errors to `drafting/selftest.py`, for example the value increased by 0.1. The existing DXF errors assume that the outline contains a line; for a round plate they must be changed to a circle.
+8. Add parts that work normally and parts that must stop to `tests/`, and update the tests that previously expected a stop, for example the last item of `tests/disc.py`.
+9. Add the usage of the command to `skills/ai-drafting/SKILL.md`, and update the limitations and the scope in the README.
+10. Run all tests and inspect the output drawing.
+
+The code for step 4 is given below. Its comments and messages are in Chinese, as in the program: `外徑` = outer diameter, `外形是整圓時回傳直徑，否則回傳 None` = return the diameter when the outline is a full circle, otherwise return None, `圓板的外徑` = outer diameter of a round plate, `外形不是整圓，不能標外徑` = the outline is not a full circle, so the outer diameter cannot be dimensioned, `外徑已經標過` = the outer diameter is already dimensioned, and `0 水平，1 垂直` = 0 horizontal, 1 vertical.
+
+```python
+def _round(s):
+    """外形是整圓時回傳直徑，否則回傳 None"""
+    P = s._panels(); L = P[0]["loops"][0] if P else []
+    return 2*L[0]["r"] if len(L) == 1 and L[0]["ang"] > 6.28 else None
+def outer(s, side, level=1):
+    """圓板的外徑"""
+    d = s._round()
+    if not d: raise Bad("外形不是整圓，不能標外徑")
+    if any(q["t"] == "od" for q in s._D.R): raise Bad("外徑已經標過")
+    k = 0 if side in ("below", "above") else 1                      # 0 水平，1 垂直
+    a, _, A = s._node(k, 0); b, _, B = s._node(k, s._D._M["bbox"][s._ax[k][0]])
+    text = "Ø"+num(d); s._put(k, a, b, A, B, s._line_at(k, side, level, None), text)
+    s._D.R.append(dict(t="od", val=round(d, 2), text=text)); return s
+```
+
+The steps for adding a bolt circle dimension are the same; for the fields of the record, see the line with `t='pcd'` in `plan.py`.
+
+Inch dimensioning affects all commands, the title block and the 1:1 DXF, and is not an extension of a single command. The way numbers are written and the unit must be obtained from `unit.py`; see `plan.py` for the method.
+
+When an AI modifies the program, provide it with this section, the STEP file of the part and the code in `step2shopdrawing/`, and require it to carry out step 10.
+
 ## Tests
 
 FreeCAD is required (except for `tol.py`, `text.py`, `docs.py` and `dxf.py`).
