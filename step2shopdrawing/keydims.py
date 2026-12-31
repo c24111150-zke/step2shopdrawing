@@ -1,11 +1,12 @@
 """關鍵尺寸：需求、型錄寫的尺寸，拿去和 3D 檔比。3D 檔不是標準時才要填（照型錄重畫的、別人給的）。
 設定檔寫 [[關鍵尺寸]]：量、值、出處；位置從外形最小邊量，寫 "從" = "大端" 就從另一邊量。值寫成清單時，那種孔的位置要全部相同；只寫一個數字時，有一個孔在那裡就算對。"""
 import math, re
-EPS = .01; AX = 'XYZ'
+import unit as U
+AX = 'XYZ'; eps = lambda: U.cur.near if U.cur.mm != 1 else .01
 HOW = '量 只能寫「外形 X」「板厚」「壁厚」「孔 Ø4.2 X」「孔距 Ø4.2 X」「孔數 Ø4.2」，方孔、長圓孔寫 50×30。值 是數字，或數字的清單'
 n_ = lambda x: f'{x:.3f}'.rstrip('0').rstrip('.') or '0'
 num = lambda x: isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x)
-def tidy(t): return re.sub(r'(?<=\d)\s*[xX*]\s*(?=\d)', '×', re.sub('[φΦø⌀]', 'Ø', str(t or ''))).strip()
+def tidy(t): return re.sub(r'(?<=\d)\s*[xX*]\s*(?=[\d.])', '×', re.sub('[φΦø⌀]', 'Ø', str(t or ''))).strip()
 def holes(R):
     """每片板的每個開口：[(大小, {軸: 中心位置})]。大小是 (直徑,) 或排序過的 (短邊, 長邊)"""
     o = []
@@ -23,7 +24,7 @@ def name(s): return f'Ø{n_(s[0])}' if len(s) == 1 else f'{n_(s[0])}×{n_(s[1])}
 def find(R, t):
     """名稱（Ø4.2、50×30）的每一個開口在哪裡"""
     t = tidy(t); m = re.fullmatch(r'Ø\s*([\d.]+)', t); w = re.fullmatch(r'([\d.]+)×([\d.]+)', t); s = (float(m[1]),) if m else tuple(sorted((float(w[1]), float(w[2])))) if w else None
-    return [p for z, p in holes(R) if s and len(z) == len(s) and all(abs(a-b) < EPS for a, b in zip(z, s))]
+    return [p for z, p in holes(R) if s and len(z) == len(s) and all(abs(a-b) < eps() for a, b in zip(z, s))]
 def one(R, q):
     """比一條。回傳 3D 檔的值和對不對；寫法不對丟 ValueError"""
     t = re.sub(r'\s+', ' ', tidy(q.get('量'))); v = q.get('值'); L = v if isinstance(v, list) else [v]
@@ -42,15 +43,15 @@ def one(R, q):
             if not m[3]: raise ValueError(HOW)
             i = AX.index(m[3].upper()); P = [p for p in P if i in p]; W = R['bbox'][i]
             if not P: raise ValueError(f'這種孔的那一面看不到 {m[3].upper()} 方向')
-            if m[1] == '孔距': have = sorted({round(abs(a[i]-b[i]), 4) for a in P for b in P if a.keys() == b.keys() and abs(a[i]-b[i]) > EPS and all(abs(a[k]-b[k]) < EPS for k in a if k != i)}); return have, bool(have) and all(any(abs(x-y) < EPS for y in have) for x in L)
+            if m[1] == '孔距': have = sorted({round(abs(a[i]-b[i]), 4) for a in P for b in P if a.keys() == b.keys() and abs(a[i]-b[i]) > eps() and all(abs(a[k]-b[k]) < eps() for k in a if k != i)}); return have, bool(have) and all(any(abs(x-y) < eps() for y in have) for x in L)
             have = []
-            for x in sorted(W-p[i] if q.get('從') == '大端' else p[i] for p in P): have += [] if have and x-have[-1] < EPS else [x]
-            return have, all(any(abs(x-y) < EPS for y in have) for x in L) and (not isinstance(v, list) or all(any(abs(x-y) < EPS for y in L) for x in have))
+            for x in sorted(W-p[i] if q.get('從') == '大端' else p[i] for p in P): have += [] if have and x-have[-1] < eps() else [x]
+            return have, all(any(abs(x-y) < eps() for y in have) for x in L) and (not isinstance(v, list) or all(any(abs(x-y) < eps() for y in L) for x in have))
     else: raise ValueError(HOW)
-    return have, len(L) == 1 and abs(L[0]-have[0]) < EPS
+    return have, len(L) == 1 and abs(L[0]-have[0]) < eps()
 def check(R, C):
     """回傳 (不符, 紀錄)。沒填就不比，也不提醒：3D 檔本身就是標準時，不用填"""
-    A = []; L = []; K = C.get('關鍵尺寸') or []
+    R = U.scaled(R); A = []; L = []; K = C.get('關鍵尺寸') or []
     for q in K if isinstance(K, list) else [K]:
         if not isinstance(q, dict): A.append('關鍵尺寸要寫成 [["關鍵尺寸"]] 段落，裡面有 量、值、出處'); continue
         w = f'關鍵尺寸「{tidy(q.get("量"))}」'; v = q.get('值'); s = '、'.join(n_(x) if num(x) else repr(x) for x in (v if isinstance(v, list) else [v]))+('（從大端量）' if q.get('從') == '大端' else '')

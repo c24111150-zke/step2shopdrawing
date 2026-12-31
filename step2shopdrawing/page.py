@@ -38,6 +38,12 @@ class Page:
         S = S[(np.minimum(S[:, 0], S[:, 2]) <= x1) & (np.maximum(S[:, 0], S[:, 2]) >= x0) & (np.minimum(S[:, 1], S[:, 3]) <= y1) & (np.maximum(S[:, 1], S[:, 3]) >= y0)]
         d = (b[0]-a[0], b[1]-a[1]); c = lambda x, y: d[0]*(y-a[1])-d[1]*(x-a[0]); e = S[:, 2:]-S[:, :2]; k = lambda q: e[:, 0]*(q[1]-S[:, 1])-e[:, 1]*(q[0]-S[:, 0])
         return int(((c(S[:, 0], S[:, 1])*c(S[:, 2], S[:, 3]) < 0) & (k(a)*k(b) < 0)).sum())
+    def along(s, a, b, near=1.5):
+        """線段 a-b 是不是貼著別的線走：離線不到 near，方向差不到 20 度。看起來會像同一條線"""
+        if s._a is None: s._a = np.array(s.seg, float).reshape(-1, 4)
+        if not len(s._a): return False
+        d = np.array([b[0]-a[0], b[1]-a[1]]); d = d/np.hypot(*d); e = s._a[:, 2:]-s._a[:, :2]; L = np.hypot(e[:, 0], e[:, 1]); S = s._a[(L > 1e-6) & (np.abs(e[:, 0]*d[1]-e[:, 1]*d[0]) < .342*L)]
+        return any(seg_box(S, x-near, y-near, x+near, y+near) > 0 for x, y in ((a[0]+(b[0]-a[0])*t, a[1]+(b[1]-a[1])*t) for t in (.35, .6, .85)))
     def boxes(s):
         if getattr(s, '_nb', -1) != len(s.box) or (s.box and s._first != s.box[0]):
             s._B = np.array(s.box, float).reshape(-1, 4); s._nb = len(s.box); s._first = s.box[0] if s.box else None

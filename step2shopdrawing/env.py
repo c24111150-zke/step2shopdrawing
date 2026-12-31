@@ -21,4 +21,5 @@ def doctor():
     import importlib.util as u; f = freecad(); r = [('Windows', os.name == 'nt', sys.platform), ('Python 3.12 以上', sys.version_info >= (3, 12), sys.version.split()[0]),
         ('FreeCAD', bool(f), f or '找不到。執行 winget install FreeCAD.FreeCAD，或把環境變數 STEP2SHOPDRAWING_FREECAD 設成它的資料夾'), ('微軟正黑體', os.path.exists(FONT), FONT)]
     if f: t = templates()+'A3_Landscape_ISO5457_advanced.svg'; r.append(('圖框樣板', os.path.exists(t), t))
+    import unit; r += [('單位擴充包（選用）', True, f'{k}：{unit.find(k) or "沒有安裝，只能出毫米的圖"}') for k in unit.PACK]
     return r+[(m, bool(u.find_spec(m)), '已安裝' if u.find_spec(m) else '重新安裝 step2shopdrawing') for m in ('ezdxf', 'pymupdf', 'numpy', 'PIL')]

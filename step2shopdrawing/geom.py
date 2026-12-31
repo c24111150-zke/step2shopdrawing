@@ -94,6 +94,10 @@ def thickness(sh, pl):
             t = d0-g.Vertexes[0].Point.dot(n)
             if t > EPS and g.Area > .3*f.Area: c.append((t, g))
     return (f, n)+(min(c, key=lambda q: q[0]) if c else (None, None))
+THIN = 4      # 圓板和軸的分界：直徑至少是厚度的幾倍才當平板。更厚的多半是車出來的，照舊停下
+def disc(L):
+    """這一圈是不是一個完整的圓；是就回傳 (圓心, 半徑)"""
+    g = L.seg; return (g[0]['c'], g[0]['r']) if len(g) == 1 and g[0]['k'] == 'arc' and g[0]['ang'] > 6.28 else None
 def analyze(sh):
     """回傳 dict(kind, t, panels, size, …)"""
     if isinstance(sh, Part.Compound) or len(sh.Solids) != 1:
@@ -106,15 +110,14 @@ def analyze(sh):
     for q in sh.Faces:
         if isinstance(q.Surface, Part.Cylinder):
             a = q.Surface.Axis; k = axis_name(a)[0]; c = q.Surface.Center; cylA.setdefault((k,)+tuple(round(c[j], 2) for j in range(3) if j != k), []).append(q)
-    # 車削件：主軸是外圓，外形就是最大圓柱
+    flat = t is not None and abs(f.Area*t-sh.Volume)/sh.Volume < .02 and abs(abs(n[axis_name(n)[0]])-1) < 1e-6 and abs(size[axis_name(n)[0]]-t) < EPS      # 面積×厚度＝體積：整片一樣厚
+    # 車削件：主軸是外圓，外形就是最大圓柱。整片一樣厚、厚度不到直徑 1/THIN 的是圓板，當平板畫
     for k, fs in cylA.items():
         ax = k[0]; o = [i for i in range(3) if i != ax]; D = max(2*q.Surface.Radius for q in fs)
-        if abs(size[o[0]]-D) < .01 and abs(size[o[1]]-D) < .01: R.update(kind='turned', axis=ax, cyl=fs); return R
+        if abs(size[o[0]]-D) < .01 and abs(size[o[1]]-D) < .01 and not (flat and axis_name(n)[0] == ax and t*THIN <= D): R.update(kind='turned', axis=ax, cyl=fs); return R
     # 定長斷面（型材）：沿最長軸的截面積到處一樣（孔除外），而且不是薄板
-    if t is not None:
-        n_ = V(*[round(x, 6) for x in n]); vol_flat = f.Area*t
-        if abs(vol_flat-sh.Volume)/sh.Volume < .02 and abs(abs(n[axis_name(n)[0]])-1) < 1e-6 and abs(size[axis_name(n)[0]]-t) < EPS:
-            R.update(kind='plate', t=rnd(t)); R['main'] = f; R['n'] = n_; R['back'] = back; return R
+    if flat:
+        R.update(kind='plate', t=rnd(t)); R['main'] = f; R['n'] = V(*[round(x, 6) for x in n]); R['back'] = back; return R
     lx = max(range(3), key=lambda i: size[i]); ends = [q for q, m in pl if abs(abs(m[lx])-1) < 1e-6]
     if ends:
         A = sum(q.Area for q in ends)/2; e0 = max(ends, key=lambda q: q.Area)

@@ -2,16 +2,16 @@
 用 FreeCAD 內附 python 跑，不開視窗。規則只看幾何，不看圖號。"""
 import sys, os; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import env; sys.path.append(env.freecad()[:-1])
 import FreeCAD      # 26.3 版匯入時會清掉主程式已經匯入的名稱，所以其他模組都放在它後面匯入
-import sys, os, re, json, math, copy, hashlib, env
+import sys, os, re, json, math, copy, hashlib, env, unit
 import FreeCAD as App, Part, geom as G, cfg as C
 from page import Page, spread, tw, seg_box
 from collections import Counter, defaultdict
 import numpy as np
 V = App.Vector; NOISE = .045      # 小於這個差值的座標視為模型雜訊，合併成同一個（有紀錄）
-SHEETS = [('A3', 420, 297), ('A2', 594, 420), ('A1', 841, 594), ('A0', 1189, 841)]; SCALES = [5, 2, 1, .5, .2, .1]   # ISO 5455
-GAP = 3.3; TH = 2.5; DH = 3.5
+GAP = 4.7; TH = DH = 3.5      # 尺寸數字全圖同一個字高（ISO 129-1:2018 第 4.1.7 節）；GAP：並排的數字中心至少隔這麼遠
 class Fail(Exception): pass
 def num(x, n=2): t = f'{x:.{n}f}'.rstrip('0').rstrip('.'); return '0' if t in ('-0', '') else t
+txt, val = unit.txt, unit.val      # 圖上的尺寸怎麼寫、代表幾毫米
 def sc_text(s): return f'{num(s)} : 1' if s >= 1 else f'1 : {num(1/s)}'
 
 # ───────────── 視圖 ─────────────
@@ -85,7 +85,7 @@ def feat_groups(F):
     for f in F: d[G.key(f)].append(f)
     return dict(sorted(d.items(), key=lambda q: (q[0][0] not in ('hole', 'dhole'), q[0][0], q[0][1])))
 def size_text(k, tol=None):
-    t = {'hole': lambda: f'Ø{num(k[1])}', 'slot': lambda: f'{num(min(k[1:3]))}×{num(max(k[1:3]))} 長圓孔', 'rect': lambda: f'{num(k[1])}×{num(k[2])}'+(f' R{num(k[3])}' if k[3] else ''), 'dhole': lambda: f'Ø{num(k[1])} D 形孔'}[k[0]]()
+    t = {'hole': lambda: f'Ø{txt(k[1])}', 'slot': lambda: f'{txt(min(k[1:3]))}×{txt(max(k[1:3]))} 長圓孔', 'rect': lambda: f'{txt(k[1])}×{txt(k[2])}'+(f' R{txt(k[3])}' if k[3] else ''), 'dhole': lambda: f'Ø{txt(k[1])} D 形孔'}[k[0]]()
     return t
 USED = set()       # 真的用到圖上的 [[孔註]]、[[特別公差]]
 NOTED = set()      # 設定檔 [[孔註]] 點名的開口：標大小和中心
@@ -98,7 +98,7 @@ def band(ctx, b, v, side, ent, level, runs=(), origin=True, h=TH):
     if not ent: return level
     k = 0 if side in ('top', 'bottom') else 1; s = v.s; X0, X1, YB, YT = v.X, v.X+v.w*s, v.Y, v.Y-v.h*s
     q = {'top': lambda a, o: (X0+a, YT-o), 'bottom': lambda a, o: (X0+a, YB+o), 'left': lambda a, o: (X0-o, YB-a), 'right': lambda a, o: (X1+o, YB-a)}[side]
-    cs = sorted(ent); pos = [c*s for c in cs]; lab = [num(c) for c in cs]; allp = ([0.] if origin else [])+pos; sp = spread(allp, GAP, lo=-6 if not origin else None); shift = max(abs(a-c) for a, c in zip(sp, allp)); dg = 0 if shift < .05 else 5 if shift < 6 else 8
+    cs = sorted(ent); pos = [c*s for c in cs]; lab = [txt(c) for c in cs]; allp = ([0.] if origin else [])+pos; sp = spread(allp, GAP, lo=-6 if not origin else None); shift = max(abs(a-c) for a, c in zip(sp, allp)); dg = 0 if shift < .05 else 5 if shift < 6 else 8
     if dg == 0: sp = allp
     Ls = (v.w, v.h)[k]*s
     if side == ctx.tot_side.get(k) and (origin or allp[-1] > Ls-2.4):
@@ -115,20 +115,41 @@ def band(ctx, b, v, side, ent, level, runs=(), origin=True, h=TH):
         x, y = q(0, lv); ext(0, sp[0], 1); b.p.circle(x, y, .87, white=True); lbl('0', sp[0]); b.p.line([q(.87, lv), q(pos[-1], lv)])
     for c, a, a2, t in zip(cs, pos, sp[1:] if origin else sp, lab):
         ext(a, a2, -ent[c]*s); x, y = q(a, lv); dx, dy = q(a+1, lv); b.p.arrow(x, y, dx-x, dy-y, 2, .33); lbl(t, a2, tag=f'ord{k}')
-        ctx.add(t='lin', a=v.node(k, 0), b=v.node(k, c), text=t, val=float(t), how='累進', view=v.name, side=side, at=round(a, 3), ctr=ctx.hole_at(v, k, c))
+        ctx.add(t='lin', a=v.node(k, 0), b=v.node(k, c), text=t, val=val(t), how='累進', view=v.name, side=side, at=round(a, 3), ctr=ctx.hole_at(v, k, c))
     for c0, c1, n, p in runs:
         if c0 in ent and c1 in ent:
-            t = f'{n}×{num(p)}'; x, y = q((c0+c1)/2*s, lv+.9)
+            z_, p_ = unit.cur.pitch(p, n); t = f'{n}×{z_}'; x, y = q((c0+c1)/2*s, lv+.9)
             if side in ('top', 'bottom'): b.p.text(t, x, y if side == 'top' else y+h+.4, h, 'middle')
             else: b.p.text(t, x if side == 'left' else x+h+.6, y, h, 'middle', -90)
-            for i in range(1, n): ctx.add(t='lin', a=v.node(k, c0), b=v.node(k, round(c0+i*p, 4)), text=t, val=i*float(num(p)), ctr=True, how='間距', run=(n, p))
+            for i in range(1, n): ctx.add(t='lin', a=v.node(k, c0), b=v.node(k, round(c0+i*p, 4)), text=t, val=i*p_, ctr=True, how='間距', run=(n, p))
     return t0+.8+max(tw(t, h) for t in lab)+1.5
 
-def lin(ctx, b, v, k, c1, c2, at, st1, st2, h=DH, ref=False, tol=None, rec=True, txt=None):
+def band_mid(ctx, b, v, side, ent, level, o, h=TH):
+    """圓形外形的累進尺寸：0 在圓心 o，往兩邊量，箭頭朝外。圓周沒有直邊，不能從外形邊量"""
+    if not ent: return level
+    k = 0 if side in ('top', 'bottom') else 1; s = v.s; X0, X1, YB, YT = v.X, v.X+v.w*s, v.Y, v.Y-v.h*s; Ls = (v.w, v.h)[k]*s
+    q = {'top': lambda a, z: (X0+a, YT-z), 'bottom': lambda a, z: (X0+a, YB+z), 'left': lambda a, z: (X0-z, YB-a), 'right': lambda a, z: (X1+z, YB-a)}[side]
+    cs = sorted([*ent, o]); pos = [c*s for c in cs]; sp = spread(pos, GAP, lo=2.4, hi=Ls-2.4); m = max(abs(a-c) for a, c in zip(sp, pos)); dg = 0 if m < .05 else 5 if m < 6 else 8; t0 = level+2+dg; lab = []
+    for c, a, a2 in zip(cs, pos, sp):
+        mid = c == o; t = txt(abs(c-o)); lab.append(t); b.p.line([q(a, 3 if mid else -ent[c]*s), q(a, level+(2 if dg == 0 else .8))]+([q(a2, level+.8+dg), q(a2, t0)] if dg else [])); x, y = q(a, level)
+        if mid: b.p.circle(x, y, .87, white=True)
+        else: dx, dy = q(a+(1 if c > o else -1), level); b.p.arrow(x, y, dx-x, dy-y, 2, .33); ctx.add(t='lin', a=v.node(k, o), b=v.node(k, c), text=t, val=val(t), how='累進', view=v.name, side=side, at=round(a, 3), ctr=ctx.hole_at(v, k, c))
+        x, y = q(a2, t0+.8); tag = None if mid else f'ord{k}'
+        if side in ('top', 'bottom'): b.p.text(t, x+h*.42, y, h, 'start' if side == 'top' else 'end', -90, tag)
+        else: b.p.text(t, x, y+h*.45, h, 'end' if side == 'left' else 'start', 0, tag)
+    for e, g in ((pos[0], -1), (pos[-1], 1)):
+        if abs(e-o*s) > 1: b.p.line([q(o*s+g*.87, level), q(e, level)])
+    return t0+.8+max(tw(t, h) for t in lab)+1.5
+
+BASE = 1.75      # TechDraw 把尺寸數字的中心放在指定的位置，基線在它下面半個字高
+def dev(up, dn):
+    """公差印在圖上的樣子：(最寬的一行, 寫成一行, 上, 下, [分行的字])。上、下是毫米"""
+    L = unit.cur.dev(up, dn); return max(L, key=len), '/'.join(L), up, dn, L
+def lin(ctx, b, v, k, c1, c2, at, st1, st2, h=DH, ref=False, tol=None, rec=True, say=None):
     """一般線性尺寸。k=0 水平量、1 垂直量；at＝尺寸線的紙面座標；st＝延伸線起點（另一軸的視圖座標）"""
-    c1, c2, st1, st2 = (c1, c2, st1, st2) if c1 < c2 else (c2, c1, st2, st1); d = c2-c1; t = txt or num(d); t0 = f'({t})' if ref else t
-    A, B = (v.pg((c1, st1)), v.pg((c2, st2))) if k == 0 else (v.pg((st1, c1)), v.pg((st2, c2))); full = t0+('' if not tol else f'  {tol[1]}'); L = d*v.s; w = tw(t0, h)+(tw(tol[0], h*.72)+1 if tol else 0)
-    real = L > w+8 and not txt and abs(float(num(d))-d) < 1e-6 or (L > w+8 and not txt)
+    c1, c2, st1, st2 = (c1, c2, st1, st2) if c1 < c2 else (c2, c1, st2, st1); d = c2-c1; t = say or txt(d); t0 = f'({t})' if ref else t
+    A, B = (v.pg((c1, st1)), v.pg((c2, st2))) if k == 0 else (v.pg((st1, c1)), v.pg((st2, c2))); full = t0+('' if not tol else f'  {tol[1]}'); L = d*v.s; w0 = tw(t0, h); two = tol and len(tol[4]) == 2; w = w0+(2 if two else 1)*(tw(tol[0], h)+1) if tol else w0      # 上下偏差排在數字右邊，數字留在正中間
+    real = L > w+8 and not say
     if k == 0:
         sg = 1 if at > A[1] else -1; e = [((x, y+sg*.9), (x, at+sg*1.6)) for x, y in (A, B)]; mid = ((A[0]+B[0])/2, at); tx, ty = mid[0], at-1.1
     else:
@@ -137,10 +158,14 @@ def lin(ctx, b, v, k, c1, c2, at, st1, st2, h=DH, ref=False, tol=None, rec=True,
         b.dims.append(dict(type='DistanceX' if k == 0 else 'DistanceY', view=v.name, p1=(c1, st1) if k == 0 else (st1, c1), p2=(c2, st2) if k == 0 else (st2, c2), pos=mid, want=round(d, 4), text=t0, ref=ref, tol=tol))
         for a, z in e: b.p.seg.append((*a, *z)); b.p.prim.append(dict(k='pline', p=[a, z]))
         P = [(A[0], at), (B[0], at)] if k == 0 else [(at, A[1]), (at, B[1])]; b.p.seg.append((*P[0], *P[1])); b.p.prim.append(dict(k='pline', p=P)); b.p._a = None
-        bx = (tx-w/2, ty-h*1.1, tx+w/2, ty+h*.3) if k == 0 else (tx-h*1.1, ty-w/2, tx+h*.3, ty+w/2)
-        if tol: bx = (bx[0]-1, bx[1]-1.5, bx[2]+1, bx[3]+.5) if k == 0 else (bx[0]-1.5, bx[1]-1, bx[2]+.5, bx[3]+1)
-        b.p.box.append(bx); b.p.prim.append(dict(k='ptext', t=full, x=tx, y=ty, h=h, rot=0 if k == 0 else -90))
+        w = w0 if two else w; bx = (tx-w/2, ty-h*1.1, tx+w/2, ty+h*.3) if k == 0 else (tx-h*1.1, ty-w/2, tx+h*.3, ty+w/2)
+        b.p.box.append(bx); b.p.prim.append(dict(k='ptext', t=t0 if two else full, x=tx, y=ty, h=h, rot=0 if k == 0 else -90))
+        if two:      # 下偏差和尺寸同一條基線，上偏差在上面一行；小數點對齊，0 對齊個位（ISO 129-1:2018 第 4.1.7 節）
+            for i, z in enumerate(tol[4]):
+                g = w0/2+1+(tw('+', h) if z == '0' else tw(tol[0], h)-tw(z, h)); up = h*1.4*(1-i)
+                b.p.text(z, *((mid[0]+g, mid[1]+BASE-up) if k == 0 else (mid[0]+BASE-up, mid[1]-g)), h, 'start', 0 if k == 0 else -90, tag='tol')
     else:      # 太窄：箭頭在外側，字放旁邊
+        w = tw(full, h)
         for a, z in e: b.p.line([a, z])
         if k == 0:
             x0, x1 = min(A[0], B[0]), max(A[0], B[0]); inside = L > w+1.5 and L > 6
@@ -152,7 +177,7 @@ def lin(ctx, b, v, k, c1, c2, at, st1, st2, h=DH, ref=False, tol=None, rec=True,
             b.p.line([(at, y0-(0 if L > 6 else 5)), (at, y1+(0 if L > 6 else 5))]); [b.p.arrow(at, y, 0, dy) for y, dy in ((y0, -1 if L > 6 else 1), (y1, 1 if L > 6 else -1))]
             if L > w+1.5 and L > 6: b.p.text(full, at-1, (y0+y1)/2, h, 'middle', -90, tag='lin')
             else: b.p.text(full, at+h*.4, y0-5.6 if L <= 6 else y0-1.2, h, 'start', -90, tag='lin')
-    if rec: ctx.add(t='lin', a=v.node(k, c1), b=v.node(k, c2), text=t0, val=float(t) if not txt else d, how='線性', ctr=(ctx.hole_at(v, k, c1) or ctx.hole_at(v, k, c2)) and all(ctx.hole_at(v, k, c) or min(abs(c), abs(c-(v.w, v.h)[k])) < .01 for c in (c1, c2)), ref=ref, tol=tol, view=v.name)
+    if rec: ctx.add(t='lin', a=v.node(k, c1), b=v.node(k, c2), text=t0, val=val(t) if not say else d, how='線性', ctr=(ctx.hole_at(v, k, c1) or ctx.hole_at(v, k, c2)) and all(ctx.hole_at(v, k, c) or min(abs(c), abs(c-(v.w, v.h)[k])) < .01 for c in (c1, c2)), ref=ref, tol=tol, view=v.name)
 
 def leader(b, tip, txt, dirs, h=DH, r=0, dot=False, far=(9, 14, 20, 28, 38, 50, 65), dry=False):
     """引線標註：找一個不壓字、少壓線的位置"""
@@ -161,27 +186,27 @@ def leader(b, tip, txt, dirs, h=DH, r=0, dot=False, far=(9, 14, 20, 28, 38, 50, 
         for dx, dy in dirs:
             n = math.hypot(dx, dy); ux, uy = dx/n, dy/n; a = (tip[0]+ux*r, tip[1]+uy*r); e = (a[0]+ux*L, a[1]+uy*L); sg = 1 if ux >= 0 else -1; x0 = e[0]+(1 if sg > 0 else -w-1); bx = (x0, e[1]-h*1.25-.6, x0+w, e[1]+.2)
             nb, ns, out = b.p.hits(bx, .5); nb += b.p.seg_hits_boxes(a, e)
-            cost = nb*1000+ns*60+L+b.p.crossings(a, e)*2+(1e6 if out else 0)
-            if best is None or cost < best[0]: best = (cost, a, e, sg, x0, bx)
+            al = 60 if b.p.along(a, e) else 0; cost = nb*1000+ns*60+L+b.p.crossings(a, e)*2+al+(1e6 if out else 0)      # 貼著別的線走：能避就避，避不掉不算錯
+            if best is None or cost < best[0]: best = (cost, a, e, sg, x0, bx, al)
         if best and best[0] < 60: break
     if dry: return best[0]
-    cost, a, e, sg, x0, bx = best; b.p.line([a, e, (e[0]+sg*(w+2), e[1])])
+    cost, a, e, sg, x0, bx, al = best; b.p.line([a, e, (e[0]+sg*(w+2), e[1])])
     if not dot: b.p.prim[-1]['lead'] = txt
     if dot: b.p.circle(a[0], a[1], .5, solid=True)
     else: b.p.arrow(a[0], a[1], a[0]-e[0], a[1]-e[1])
-    b.p.text(txt, x0, e[1]-1, h, 'start', tag='call'); return cost < 60
+    b.p.text(txt, x0, e[1]-1, h, 'start', tag='call'); return cost-al < 60
 DIAG = [(1, -1), (-1, -1), (1, 1), (-1, 1), (2, -1), (-2, -1), (2, 1), (-2, 1), (1, -2), (-1, -2), (1, 2), (-1, 2)]
 
 def tag_at(b, x, y, r, t, h=TH, extra=()):
     """在孔旁邊放代號，不壓任何線；要遠一點就拉細線"""
-    w = tw(t, h); best = None
+    w = tw(t, h); best = None; T = [(q['x'], q['y']-h/2+.05, tw(q['t'], h)) for q in b.p.prim if q['k'] == 'text' and q['tag'] == 'tag']      # 已經放好的代號：同一行靠太近會看成一個字
     for d in (0, .6, 1.4, 2.6, 4, 6, 9, 13):
         for ang in (45, 135, -45, -135, 0, 180, 90, -90, 22, 158, -22, -158, 67, 113, -67, -113):
             ux, uy = math.cos(math.radians(ang)), -math.sin(math.radians(ang)); cx, cy = x+ux*(r+w/2+.7+d), y+uy*(r+h/2+.7+d); bx = (cx-w/2, cy-h/2-.1, cx+w/2, cy+h/2+.1); nb, ns, out = b.p.hits(bx, .3, True)
             if nb and best and best[0] < 1000: continue
             if best and nb*1000+ns*50+d*2 >= best[0]: continue
             if d > 1.4: nb += b.p.seg_hits_boxes((x+ux*r, y+uy*r), (cx-ux*w*.7, cy-uy*h*.7))
-            c = nb*1000+ns*50+d*2+(1e6 if out else 0)
+            c = nb*1000+ns*50+d*2+(1e6 if out else 0)+(30 if any(abs(cy-q) < h*.6 and abs(cx-p) < (w+z)/2+h*.8 for p, q, z in T) else 0)
             if best is None or c < best[0]: best = (c, cx, cy, ux, uy, d)
             if c < d*2+1: break
         if best and best[0] < 50: break
@@ -233,9 +258,57 @@ def simplify(nd, arcs):
             if a and b and abs(x['ang']-math.pi) < .02:
                 nd = [q for q in nd if q not in a+b]+[(k, c, [x['c'][1-k]])]; der += [(k, c-r, c, r), (k, c+r, c, r)]
     return nd, der
-def center_mark(b, v, f, ext=2.0):
+def center_mark(b, v, f, ext=2.0, skip=(0, 0)):
+    """skip：(水平, 垂直) 已經有整片的中心線經過，不重畫（鏈線疊兩次會變實線）"""
     x, y = v.pg((f['u'], f['v'])); hw, hh = (f['d']/2,)*2 if 'd' in f else (f['w']/2, f['h']/2) if f['t'] != 'hole' else (0, 0); a, c = hw*v.s+ext, hh*v.s+ext
-    b.p.line([(x-a, y), (x+a, y)], dash='c'); b.p.line([(x, y-c), (x, y+c)], dash='c')
+    if not skip[0]: b.p.line([(x-a, y), (x+a, y)], dash='c')
+    if not skip[1]: b.p.line([(x, y-c), (x, y+c)], dash='c')
+def od_dim(ctx, b, v, r, bb_):
+    """圓板的外徑：標在下方，一個尺寸就定出兩個方向的外形和圓心"""
+    t = f'Ø{txt(2*r)}'; lin(ctx, b, v, 0, 0, v.w, v.Y+max(bb_, 0)+(10 if bb_ < 2 else 7), v.h/2, v.h/2, rec=False, say=t); ctx.add(t='od', val=val(txt(2*r)), text=t)
+def bolt_circles(grp, c):
+    """圓板上等分在同一個圓周的孔。base：從哪條中心線起算（度，右邊是 0）；off：第一個孔離它幾度，0 表示有孔在中心線上，不用標角度。
+    照圖上會寫的數字（直徑和角度各兩位小數）算回去差超過 0.02 mm 的不算，改標座標"""
+    out = []
+    for k, fs in grp.items():
+        if k[0] != 'hole': continue
+        P = sorted(((math.hypot(f['u']-c[0], f['v']-c[1]), math.degrees(math.atan2(f['v']-c[1], f['u']-c[0])) % 360, f) for f in fs), key=lambda q: q[0]); rows = []
+        for q in P:
+            if rows and q[0]-rows[-1][-1][0] < .02: rows[-1].append(q)
+            else: rows.append([q])
+        for g in rows:
+            n = len(g); r = sum(q[0] for q in g)/n
+            if n < 3 or r < k[1]/2: continue
+            D = val(txt(2*r)); near = lambda a, e: (a-e+180) % 360-180; on = [e for e in (0, 90, 180, 270) if any(abs(near(q[1], e)) < .005 for q in g)]
+            base, off = (on[0], 0.) if on else (0, float(num(min((near(q[1], 0) for q in g), key=lambda a: (round(abs(a), 2), a < 0)))))
+            W = [(c[0]+D/2*math.cos(math.radians(base+off+360*i/n)), c[1]+D/2*math.sin(math.radians(base+off+360*i/n))) for i in range(n)]
+            if all(min(math.dist((q[2]['u'], q[2]['v']), w) for w in W) < .02 for q in g) and all(min(math.dist((q[2]['u'], q[2]['v']), w) for q in g) < .02 for w in W): out.append(dict(key=k, n=n, D=D, base=base, off=off, F=[q[2] for q in g]))
+    return sorted(out, key=lambda q: q['D'])
+def bolt_dims(ctx, b, v, B, c, r, dep):
+    """節圓畫細鏈線，直徑標在上方（小的在內側），每個孔畫一條通過圓心方向的中心線；孔不在中心線上才標第一個孔的角度"""
+    s = v.s; X, Y = v.pg(c); seen = []; at = lambda a, q: (X+q*math.cos(math.radians(a)), Y-q*math.sin(math.radians(a)))
+    for i, q in enumerate(B):
+        R_ = q['D']/2*s
+        if q['D'] not in seen:
+            b.p.line([at(a, R_) for a in range(0, 361, 3)], dash='c'); y = v.Y-v.h*s-max(dep['top'], 0)-(10 if dep['top'] < 2 else 9); dep['top'] = v.Y-v.h*s-y
+            lin(ctx, b, v, 0, c[0]-q['D']/2, c[0]+q['D']/2, y, c[1], c[1], rec=False, say=f'Ø{txt(q["D"])}'); seen.append(q['D'])
+        ctx.add(t='pcd', key=list(q['key']), n=q['n'], val=q['D'], text=f'Ø{txt(q["D"])}', base=q['base'], sg=-1 if q['off'] < 0 else 1, pc=i)
+        for f in q['F']:
+            a = math.degrees(math.atan2(f['v']-c[1], f['u']-c[0])); m = q['key'][1]/2*s+1.35
+            if abs((a+45) % 90-45) > .005: b.p.line([at(a, R_-m), at(a, R_+m)], dash='c')
+    for i, q in enumerate(B):
+        if q['off']: ang_dim(ctx, b, at, q['base'], q['off'], q['D']/2*s+q['key'][1]/2*s+1.35, r*s, i)
+def ang_dim(ctx, b, at, base, off, r0, R_, pc):
+    """第一個孔離中心線的角度。弧畫在外形外面，找一個不壓字的半徑"""
+    t = f'{num(abs(off))}°'; w = tw(t, DH); mid = base+off/2; ca, sa = abs(math.cos(math.radians(mid))), abs(math.sin(math.radians(mid))); best = None
+    for q in (6, 11, 16, 21, 27, 34):
+        z = R_+q; x, y = at(mid, z+w/2*ca+DH*.65*sa+1.2); bx = (x-w/2, y-DH*.65, x+w/2, y+DH*.65); nb, ns, _ = b.p.hits(bx, .5); e = nb*1000+ns*60+q
+        if best is None or e < best[0]: best = (e, z, x, y)
+    e, z, x, y = best; sg = 1 if off > 0 else -1; wide = z*math.radians(abs(off)) > 9; o = 0 if wide else 5/math.radians(1)/z; n = max(2, int(abs(off)+2*o)+1)
+    b.p.line([at(base, R_+2.8), at(base, z+2)]); b.p.line([at(base+off, r0+.8), at(base+off, z+2)]); b.p.line([at(base-sg*o+(off+2*sg*o)*i/n, z) for i in range(n+1)])
+    for a, d in ((base, -sg), (base+off, sg)): p = at(a, z); f = d if wide else -d; b.p.arrow(*p, -math.sin(math.radians(a))*f, -math.cos(math.radians(a))*f)
+    b.p.text(t, x, y+DH*.5, DH, 'middle', tag='ang'); ctx.add(t='ang', val=float(num(abs(off))), text=t, pc=pc)
+    if e >= 60: ctx.warn.append('節圓角度找不到乾淨的位置')
 def bbox_dims(ctx, b, v, bt, bl, br, bb_, axes, lens, refs=(), base=10):
     """外形總尺寸：水平標在下方、垂直標在右邊"""
     if 0 in axes:
@@ -249,9 +322,9 @@ def edge_ends(polys, k, W, H):
         l = [y for x, y in P if x < 1e-3]; r = [y for x, y in P if x > W-1e-3]; return dict(b0=min(l) if l else 0, b1=min(r) if r else 0)
     t = [x for x, y in P if y > H-1e-3]; o = [x for x, y in P if y < 1e-3]; return dict(r0=max(o) if o else W, r1=max(t) if t else W)
 
-def detail_view(ctx, src, name, let, box, maxw=46, maxh=40, scales=(10, 5, 2, 1, .5)):
+def detail_view(ctx, src, name, let, box, maxw=46, maxh=40):
     """src 視圖上 box（視圖座標）範圍的局部放大"""
-    u0, v0, u1, v1 = box; s = next((q for q in scales if (u1-u0)*q <= maxw and (v1-v0)*q <= maxh), scales[-1]); b = Block(name); w = copy.copy(src); w.name = name; w.s = s; w.crop = (max(u0, -1), max(v0, -1), min(u1, src.w+1), min(v1, src.h+1)); c = w.crop
+    u0, v0, u1, v1 = box; scales = unit.cur.details; s = next((q for q in scales if (u1-u0)*q <= maxw and (v1-v0)*q <= maxh), scales[-1]); b = Block(name); w = copy.copy(src); w.name = name; w.s = s; w.crop = (max(u0, -1), max(v0, -1), min(u1, src.w+1), min(v1, src.h+1)); c = w.crop
     w.X = -c[0]*s; w.Y = c[3]*s; w.letter = let; b.views.append(w); return b, w
 def crop_draw(b, v, polys, zig=True):
     """畫局部放大的輪廓（預覽、佔位）和切口線"""
@@ -285,22 +358,25 @@ def face_block(ctx, name, v, faces, R, cfg, main=True, axes=(0, 1), long_bar=Fal
     b = Block(name); b.views.append(v); L = [face_loops(v, f) for f in faces]; F = [G.classify(x) for _, I in L for x in I]; s = v.s; details = []
     for o, I in L:
         for x in [o]+I: draw_loop(b, v, x)
+    if R['kind'] == 'bent': q = [v.pg(c) for c in ((0, 0), (v.w, 0), (v.w, v.h), (0, v.h), (0, 0))]; b.p.seg += [(*a, *c) for a, c in zip(q, q[1:])]; b.p._a = None      # 平的那片不含折彎區，外側的外框線要另外登記，字才不會放在線上
     ent = [defaultdict(set), defaultdict(set)]; rad = defaultdict(list); own = [defaultdict(set), defaultdict(set)]
     def add(k, c, o, g=None): c = ctx.canon(v, k, c); ent[k][c].update(o); own[k][c].add(g); (ctx.ctr if g else ctx.edge).add(at_(v, k, c))
     grp = feat_groups(F); known = ctx.known; cl = []
     for o, _ in L: cl += small_clusters(v, o, v.w, v.h) if main else []
-    inclus = {id(x) for c in cl for x in c['seg']}
+    inclus = {id(x) for c in cl for x in c['seg']}; rnd_ = G.disc(L[0][0]) if len(L) == 1 and R['kind'] == 'plate' else None      # 圓板：標外徑，位置從圓心量
+    bolt = bolt_circles(grp, rnd_[0]) if rnd_ and not cfg.get('特別公差') else []; onb = {id(f) for q in bolt for f in q['F']}; ctx.disc = bool(rnd_)      # 有 [[特別公差]] 時指的是座標，照舊標座標
     for k, fs in grp.items():
         ctx.group(k, len(fs), v, fs)
         if by_center(k, len(fs), s):
-            for f in fs: add(0, f['u'], [f['v']], k); add(1, f['v'], [f['u']], k)
+            for f in fs:
+                if id(f) not in onb: add(0, f['u'], [f['v']], k); add(1, f['v'], [f['u']], k)
         else:
             for f in fs:
                 nd, ar = lines_arcs(f['loop']); nd, der = simplify(nd, ar); ctx.derived(v, der)
                 for kk, c, o in nd: add(kk, c, o)
                 for r, x, _ in ar: rad[r].append(x)
     v.bend = b.bend = [q for f in faces for q in bend_lines(v, f, R)]
-    for (o, _) in L:
+    for (o, _) in L if not rnd_ else []:
         nd, ar = lines_arcs(o); keep = []
         pts = lambda c: [(x0, y0) for x in c['seg'] for x0, y0 in G.Loop.ext(x)]
         for q in nd:
@@ -324,18 +400,19 @@ def face_block(ctx, name, v, faces, R, cfg, main=True, axes=(0, 1), long_bar=Fal
     for q in cfg.get('特別公差', []):
         if '尺寸' not in q or not main: continue
         for kk in (0, 1):
-            cs = sorted(ent[kk]); hit = [(a, c) for a in cs for c in cs if abs(c-a-q['尺寸']) < .01]
+            cs = sorted(ent[kk]); hit = [(a, c) for a in cs for c in cs if abs(c-a-q['尺寸']) < unit.slack(.01)]
             if hit and q.get('_done') is None: a, c = hit[0]; special.append((kk, a, c, q, ent[kk][a], ent[kk].pop(c))); q['_done'] = True; USED.add(q['尺寸'])
     skip = set()
     if long_bar: skip = {1}
     lvl0 = lvl; W, H = v.w, v.h; got = {}
     for kk in (0, 1):
         E = {c: o for c, o in ent[kk].items() if v.node(kk, c) not in known}
+        if rnd_: E = {c: o for c, o in E.items() if abs(c-rnd_[0][kk]) >= NOISE}      # 在圓心線上的不用標
         if kk in skip: got[kk] = E; continue
         LL, OO = (W, H) if kk == 0 else (H, W); far = 'top' if kk == 0 else 'right'; near_ = 'bottom' if kk == 0 else 'left'; A, B = {}, {}
         for c, o in E.items():
             dt, dn = OO-max(o), min(o)
-            pre = dt <= dn+1e-6 if kk == 0 else dt < dn-1e-6
+            pre = dt <= dn+1e-6 if kk == 0 or rnd_ else dt < dn-1e-6      # 圓板右邊沒有總尺寸，一樣遠時標右邊
             if pre: A[c] = OO-min(o)
             else: B[c] = max(o)
         def cost(x): p = [0.]+[c*s for c in sorted(x)]; return max((abs(a-c) for a, c in zip(spread(p, GAP), p)), default=0)
@@ -357,7 +434,7 @@ def face_block(ctx, name, v, faces, R, cfg, main=True, axes=(0, 1), long_bar=Fal
             for c in best[1]: best[2].pop(c); best[3][c] = best[4](E[c])
         runs = {}
         for nm, S in ((far, A), (near_, B)):
-            if cost(S) > 13 or len(S)*GAP > LL*s+12:
+            if not rnd_ and (cost(S) > 13 or len(S)*GAP > LL*s+12):
                 rr = find_runs(grp, kk, S, s, ctx, v); runs[nm] = rr
                 for c0, c1, n, p in rr:
                     for c in [c for c in S if c0+.01 < c < c1-.01]: S.pop(c)
@@ -368,16 +445,22 @@ def face_block(ctx, name, v, faces, R, cfg, main=True, axes=(0, 1), long_bar=Fal
         if kk in skip or not isinstance(got[kk], tuple): continue
         A, B, runs, far, near_ = got[kk]
         for side, S in ((far, A), (near_, B)):
-            if S: dep[side] = band(ctx, b, v, side, S, lvl, runs.get(side, ()))
+            if S: dep[side] = band_mid(ctx, b, v, side, S, lvl, rnd_[0][kk]) if rnd_ else band(ctx, b, v, side, S, lvl, runs.get(side, ()))
+    if rnd_: center_mark(b, v, dict(t='disc', u=rnd_[0][0], v=rnd_[0][1], d=2*rnd_[1]), 2)
+    if bolt: bolt_dims(ctx, b, v, bolt, rnd_[0], rnd_[1], dep)
     for f in F:
-        if f['t'] in ('hole', 'dhole', 'slot') or by_center(G.key(f), len(grp[G.key(f)]), s): center_mark(b, v, f, 1.35)
+        if id(f) in onb: continue
+        if f['t'] in ('hole', 'dhole', 'slot') or by_center(G.key(f), len(grp[G.key(f)]), s): center_mark(b, v, f, 1.35, [abs((f['u'], f['v'])[1-k]-rnd_[0][1-k]) < NOISE for k in (0, 1)] if rnd_ else (0, 0))
     if long_bar and F: x0, y0 = v.pg((0, F[0]['v'])); x1, _ = v.pg((W, 0)); b.p.line([(x0-3, y0), (x1+3, y0)], dash='c')
     ln = edge_ends([o for o, _ in L], 0, W, H); ln.update(edge_ends([o for o, _ in L], 1, W, H)); ax = [k for k in axes if ctx.need_total(v, k)]
     for kk, a, c, q, oa, oc in special:
-        t = ('%+g' % q['上'], '%+g' % q['下'], f"({q['上']:+.1f}/{q['下']:+.1f})")
-        if kk == 0: dep['bottom'] = max(dep['bottom'], 2)+9; lin(ctx, b, v, 0, a, c, v.Y+dep['bottom'], min(oa), min(oc), tol=(f"{q['上']:+.1f}", t[2], q['上'], q['下']))
-        else: dep['right'] = max(dep['right'], 2)+9; lin(ctx, b, v, 1, a, c, v.X+W*s+dep['right'], max(oa), max(oc), tol=(f"{q['上']:+.1f}", t[2], q['上'], q['下']))
-    bbox_dims(ctx, b, v, dep['top'], dep['left'], dep['right'], dep['bottom'], ax, ln, base=17 if R['kind'] == 'bent' and name == 'main' else 10); b.dep = dep; b.F = F; b.grp = grp; b.loops = L; b.long_v = got.get(1) if long_bar else None
+        t = dev(q['上'], q['下'])
+        gap = 9 if len(t[4]) == 1 else 12
+        if kk == 0: dep['bottom'] = max(dep['bottom'], 2)+gap; lin(ctx, b, v, 0, a, c, v.Y+dep['bottom'], min(oa), min(oc), tol=t)
+        else: dep['right'] = max(dep['right'], 2)+gap; lin(ctx, b, v, 1, a, c, v.X+W*s+dep['right'], max(oa), max(oc), tol=t)
+    if rnd_: od_dim(ctx, b, v, rnd_[1], dep['bottom'])
+    else: bbox_dims(ctx, b, v, dep['top'], dep['left'], dep['right'], dep['bottom'], ax, ln, base=17 if R['kind'] == 'bent' and name == 'main' else 10)
+    b.dep = dep; b.F = F; b.grp = grp; b.loops = L; b.long_v = got.get(1) if long_bar else None
     # 缺口的局部放大
     by = defaultdict(list)
     for c in cl: by[c['sig']].append(c)
@@ -397,13 +480,13 @@ def find_runs(grp, kk, S, s, ctx, v):
             while i < len(cs)-1:
                 p = cs[i+1]-cs[i]; j = i+1
                 while j < len(cs)-1 and abs(cs[j+1]-cs[j]-p) < .005: j += 1
-                if j-i >= 3 and cs[i] in S and cs[j] in S and p*s*(j-i) >= tw(f'{j-i}×{num(p)}', TH)+2 and not any(a < cs[j] and b_ > cs[i] for a, b_ in used) and not any(cs[i] < c < cs[j] and all(abs(c-z) > .005 for z in cs[i:j+1]) for c in S): out.append((cs[i], cs[j], j-i, round(p, 4))); used.add((cs[i], cs[j])); i = j
+                if j-i >= 3 and cs[i] in S and cs[j] in S and p*s*(j-i) >= tw(f'{j-i}×{unit.cur.pitch(p, j-i)[0]}', TH)+2 and not any(a < cs[j] and b_ > cs[i] for a, b_ in used) and not any(cs[i] < c < cs[j] and all(abs(c-z) > .005 for z in cs[i:j+1]) for c in S): out.append((cs[i], cs[j], j-i, round(p, 4))); used.add((cs[i], cs[j])); i = j
                 else: i = i+1 if j-i < 3 else j
     return out
 
 class Ctx2(Ctx):
     def __init__(s, shape, cfg):
-        super().__init__(); s.known = set(); s.tot = set(); s.der = []; s.grp = {}; s.cfg = cfg; s.bb = shape.BoundBox; s.cmap = {0: [], 1: [], 2: []}; s.fails = []; s.tot_side = {}
+        super().__init__(); s.known = set(); s.tot = set(); s.der = []; s.grp = {}; s.cfg = cfg; s.bb = shape.BoundBox; s.cmap = {0: [], 1: [], 2: []}; s.fails = []; s.tot_side = {}; s.disc = False
         lo = (s.bb.XMin, s.bb.YMin, s.bb.ZMin); P = defaultdict(Counter)
         for f in shape.Faces:
             if isinstance(f.Surface, Part.Cylinder):
@@ -415,7 +498,7 @@ class Ctx2(Ctx):
             for x in sorted(cn)+[1e9]:
                 if cur and x-cur[-1] >= NOISE:
                     r = max(cur, key=lambda q: (cn[q], -len(num(q, 4)), -abs(q))); s.cmap[i].append((cur[0], cur[-1], r))
-                    if len(cur) > 1 and cur[-1]-cur[0] > .004: s.merge.append(f'{"XYZ"[i]} 方向 {"、".join(num(q, 3) for q in cur)} 差不到 {NOISE} mm，視為同一位置，標 {num(r)}')
+                    if len(cur) > 1 and cur[-1]-cur[0] > .004: s.merge.append(f'{"XYZ"[i]} 方向 {"、".join(num(q, 3) for q in cur)} 差不到 {NOISE} mm，視為同一位置，標 {txt(r)}')
                     cur = []
                 cur.append(x)
     def canon(s, v, k, c):
@@ -445,25 +528,29 @@ def callouts(ctx, blocks, cfg):
     ctx.table = []; ok = True; solo = []
     for k in list(G_):       # 形狀一看就分得出來的開口，用引線
         if k[0] in ('rect', 'slot') and not any(q != k and q[0] == k[0] and all(.7 < a/b < 1.4 for a, b in zip(q[1:3], k[1:3])) for q in G_): solo.append(k)
+    if ctx.disc and len(G_) <= 3: solo = list(G_)      # 法蘭這類圓板孔種少，直接引線標，不用代號和孔表
     rest = [k for k in G_ if k not in solo]; one = len(rest) == 1; big_ = max((k for k in rest if k[0] == 'hole'), key=lambda k: sum(len(f) for _, f in G_[k]), default=None) if ctx.plain else None
     for k, bl in sorted(G_.items(), key=lambda q: q[0] in solo or one):
         n = sum(len(fs) for _, fs in bl); t = size_text(k); q = hole_note(cfg, t); tx = (q.get('文') or t) if q else t; tx += f' {q["公差"]}' if q and q.get('公差') else ''
-        ctx.add(t='size', key=list(k), n=n, text=tx if n == 1 and (one or k in solo) else f'{n}×{tx}', show=tx, name=t, note={a: q[a] for a in ('文', '公差') if q.get(a)} if q else {})
+        ctx.add(t='size', key=list(k), n=n, text=tx if n == 1 and (one or k in solo) else f'{n}× {tx}', show=tx, name=t, note={a: q[a] for a in ('文', '公差') if q.get(a)} if q else {})
         if one and any(b.name.startswith('det_') and getattr(b, 'dkey', None) == k for b in blocks): pass
         elif one or k in solo:
             d = next((b for b in blocks if b.views and b.views[0].crop and k in (getattr(b, 'grp', None) or {})), None); b, fs = (d, d.grp[k]) if d else bl[0]; v = b.views[0]; f = min(fs, key=lambda f: (f['u'], -f['v'])) if d else max(fs, key=lambda f: f['v'])
-            if d and k[0] == 'hole': dia_dim(b, v, f, f'{n}×{tx}', k[1])
+            if d and k[0] == 'hole': dia_dim(b, v, f, f'{n}× {tx}', k[1])
             elif k[0] in ('rect', 'slot'): ok &= rect_leader(bl, f'{n}× {tx}' if n > 1 else tx)
             else: 
                 if k[0] in ('rect', 'slot'): ok &= rect_leader(bl, f'{n}× {tx}' if n > 1 else tx)
-                else: ok &= leader(b, v.pg((f['u'], f['v'])), f'{n}×{tx}' if n > 1 else tx, DIAG, r=k[1]/2*v.s)
+                else:
+                    tx_ = f'{n}× {tx}' if n > 1 else tx; go = lambda f, dry: leader(b, v.pg((f['u'], f['v'])), tx_, DIAG, r=k[1]/2*v.s, dry=dry)
+                    if ctx.disc and not d: f = min(sorted(fs, key=lambda f: (-round(f['v'], 2), f['u']))[:6], key=lambda f: go(f, True))      # 圓周上的孔都一樣，挑引線最乾淨的，一樣乾淨時挑上面的
+                    ok &= go(f, False)
         else:
             L = next(ctx.letters) if k != big_ else '無'; ctx.table.append((L, n, tx)); big = k[0] in ('hole', 'dhole')
             for b, fs in bl if k != big_ else []:
                 v = b.views[0]
                 for f in fs:
                     x, y = v.pg((f['u'], f['v'])); hw, hh = (k[1]/2*v.s,)*2 if big else (f['w']/2*v.s, f['h']/2*v.s); w = tw(L, TH)
-                    if min(hw, hh) > 5 and not see_behind(ctx, v, f): b.p.text(L, x+.55+w/2+.3, y-.9, TH, 'middle', tag='tag')        # 孔夠大，字放孔內
+                    if min(hw, hh) > 6.5 and not see_behind(ctx, v, f): b.p.text(L, x+.55+w/2+.3, y-1.4, TH, 'middle', tag='tag')        # 孔夠大（右上四分之一放得下一個字），字放孔內
                     else: b.p.reserve((x-hw, y-hh, x+hw, y+hh)); b.q = getattr(b, 'q', []); b.q.append((L, x, y, hw, hh))
     for b in blocks:
         for L, x, y, hw, hh in getattr(b, 'q', []): ok &= tag_at(b, x, y, max(hw, hh) if abs(hw-hh) < 1e-6 else min(hw, hh)*1.2, L)
@@ -471,7 +558,7 @@ def callouts(ctx, blocks, cfg):
         if b.name.startswith('det_') and getattr(b, 'dkey', None): continue
         for r, arcs in (getattr(b, 'rad', None) or {}).items():      # 圓角、內 R
             if v.crop: continue
-            a = min(arcs, key=lambda x: (x['c'][0], -x['c'][1])); m = a['m']; c = a['c']; t = f'{len(arcs)}×R{num(r)}' if len(arcs) > 1 else f'R{num(r)}'; ctx.add(t='rad', r=r, n=len(arcs), text=t); p = v.pg(m); ux, uy = c[0]-m[0], -(c[1]-m[1]); ok &= leader(b, p, t, [(ux, uy), (ux*.5, uy), (ux, uy*.5)]+[(-ux, -uy)]+DIAG)
+            a = min(arcs, key=lambda x: (x['c'][0], -x['c'][1])); m = a['m']; c = a['c']; t = f'{len(arcs)}× R{txt(r)}' if len(arcs) > 1 else f'R{txt(r)}'; ctx.add(t='rad', r=r, n=len(arcs), text=t); p = v.pg(m); ux, uy = c[0]-m[0], -(c[1]-m[1]); ok &= leader(b, p, t, [(ux, uy), (ux*.5, uy), (ux, uy*.5)]+[(-ux, -uy)]+DIAG)
     if not ok: ctx.warn.append('有代號或引線找不到完全乾淨的位置')
 def rect_leader(bl, t):
     """箭頭指在方孔的邊上；四個邊都試，離別的孔遠一點，挑最乾淨的"""
@@ -512,17 +599,17 @@ def make_details(ctx, details, cfg):
                 else: left = 'R' in c['edges']; s_ = 'l' if left else 'r'; st['v', s_] += 1; at = xL-7*st['v', s_] if left else xR+7*st['v', s_]; lin(ctx, b, w, 1, q, e, at, min(max(o, C[0]), C[2]), min(max(o, C[0]), C[2]))
             rs = Counter(G.rnd(x['r'], 3) for x in c['seg'] if x['k'] == 'arc')
             for r, k_ in rs.items():
-                a = next(x for x in c['seg'] if x['k'] == 'arc' and abs(x['r']-r) < 2e-3); n = k_*len(cs); t = f'{n}×R{num(r)}' if n > 1 else f'R{num(r)}'; ctx.add(t='rad', r=r, n=n, text=t); mm = a['m']; ux, uy = a['c'][0]-mm[0], -(a['c'][1]-mm[1]); leader(b, w.pg(mm), t, [(ux, uy), (-ux, -uy), (-uy, ux), (uy, -ux)]+DIAG, far=(6, 9, 13, 18, 24))
+                a = next(x for x in c['seg'] if x['k'] == 'arc' and abs(x['r']-r) < 2e-3); n = k_*len(cs); t = f'{n}× R{txt(r)}' if n > 1 else f'R{txt(r)}'; ctx.add(t='rad', r=r, n=n, text=t); mm = a['m']; ux, uy = a['c'][0]-mm[0], -(a['c'][1]-mm[1]); leader(b, w.pg(mm), t, [(ux, uy), (-ux, -uy), (-uy, ux), (uy, -ux)]+DIAG, far=(6, 9, 13, 18, 24))
             for c2 in cs[1:]:
                 for kk, q, oo in c2.get('nodes', []):
                     q = ctx.canon(v, kk, q); T = (W, H)[kk]
                     if (kk, round(q, 3)) in seen: continue
-                    seen.add((kk, round(q, 3))); e = 0. if q < T/2 else T; ctx.add(t='lin', a=v.node(kk, e), b=v.node(kk, q), text=num(abs(q-e)), val=float(num(abs(q-e))), how='同形')
+                    seen.add((kk, round(q, 3))); e = 0. if q < T/2 else T; ctx.add(t='lin', a=v.node(kk, e), b=v.node(kk, q), text=txt(abs(q-e)), val=val(txt(abs(q-e))), how='同形')
             for q in cs: v.marks.append((q['box'], let))
             ttl = f'{let} ({sc_text(w.s)})'+(f'　{len(cs)} 處' if len(cs) > 1 else '')
         elif d[0] == 'dhole':
             _, k, fs, v, L = d; f = min(fs, key=lambda q: (q['u'], -q['v'])); r = k[1]/2; m = r*.45; b, w = detail_view(ctx, v, 'det_'+let, let, (f['u']-r-m, f['v']-r-m, f['u']+r+m, f['v']+r+m)); w.faces = v.faces; crop_draw(b, w, [poly_of([o]+I) for o, I in L], zig=False); center_mark(b, w, f, 3); hz = f['side'] in ('上', '下'); C = w.crop; sg = 1 if f['side'] in ('上', '右') else -1; at = w.pg((C[2], 0))[0]+7 if hz else w.pg((0, C[1]))[1]+7; half = math.sqrt(max(0, r*r-k[2]**2))
-            c0 = f['v'] if hz else f['u']; lin(ctx, b, w, 1 if hz else 0, c0, c0+sg*k[2], at, (f['u'] if hz else f['v'])+(r*.9 if hz else -r*.9), (f['u']+half) if hz else (f['v']-half), rec=False); ctx.add(t='flat', key=list(k), val=float(num(k[2])), text=num(k[2])); q = hole_note(cfg, size_text(k)); t = f'{len(fs)}×'+((q.get('文') if q else None) or f'Ø{num(k[1])}')+(f' {q["公差"]}' if q and q.get('公差') else ''); b.grp = None; b.dkey = k; t = t[2:] if t.startswith('1×') else t
+            c0 = f['v'] if hz else f['u']; lin(ctx, b, w, 1 if hz else 0, c0, c0+sg*k[2], at, (f['u'] if hz else f['v'])+(r*.9 if hz else -r*.9), (f['u']+half) if hz else (f['v']-half), rec=False); ctx.add(t='flat', key=list(k), val=val(txt(k[2])), text=txt(k[2])); q = hole_note(cfg, size_text(k)); t = f'{len(fs)}× '+((q.get('文') if q else None) or f'Ø{txt(k[1])}')+(f' {q["公差"]}' if q and q.get('公差') else ''); b.grp = None; b.dkey = k; t = t[3:] if t.startswith('1× ') else t
             p = w.pg((f['u'], f['v'])); None if ctx.many else leader(b, p, t, [q for q in DIAG if (q[0]*{'右': 1, '左': -1}.get(f['side'], 0)-q[1]*{'上': 1, '下': -1}.get(f['side'], 0))/math.hypot(*q) < k[2]/r-.12], r=r*w.s, far=(6, 10, 14, 20, 28)); v.marks.append(((f['u']-r, f['v']-r, f['u']+r, f['v']+r), let)); ttl = f'{let} ({sc_text(w.s)})'
         x0, y0, x1, y1 = b.bbox(); b.p.text(ttl, (x0+x1)/2, y0-3.5, DH, 'middle', tag='title'); out.append(b)
     return out
@@ -584,7 +671,7 @@ def section_block(ctx, shape, v, k, pos, let, cfg, t, prof=False, names=None):
         polys = q; w.short = (long, keep, gap-4); 
         if long == 0: W = 2*keep+4
         else: H = 2*keep+4
-    s = next((q for q in (5, 2, 1, .5, .2) if W*q <= 125 and H*q <= 84), .2); w.s = s; w.X = 0; w.Y = H*s; b.views.append(w); w.polys = polys; w.pw, w.ph = W, H
+    s = next((q for q in unit.cur.sections if W*q <= 125 and H*q <= 84), unit.cur.sections[-1]); w.s = s; w.X = 0; w.Y = H*s; b.views.append(w); w.polys = polys; w.pw, w.ph = W, H
     for P in polys:
         for r in [P.exterior]+list(P.interiors): p = [w.pg(q) for q in r.coords]; b.p.prim.append(dict(k='geo', p=[(round(x, 3), round(y, 3)) for x, y in p])); b.p.seg += [(*a, *c) for a, c in zip(p, p[1:])]
     b.p._a = None; hatch(b, [(P, sgn[i] if ov else 1) for i, P in enumerate(polys)], w)
@@ -614,7 +701,7 @@ def section_block(ctx, shape, v, k, pos, let, cfg, t, prof=False, names=None):
                     a, z = mv(c[:2]), mv(c[2:])
                     if a is None or z is None: raise Fail('折彎落在剖面省略的地方')
                     L_[i] = (a, c[1], z, c[3]) if long == 0 else (c[0], a, c[2], z)
-        if rs: r = min(rs); q = rs[r]; n = len(q); m = q[0]; tx = f'{n}×R{num(r)}' if n > 1 else f'R{num(r)}'; ctx.add(t='bend', r=r, n=n, text=tx); leader(b, w.pg(m[:2]), tx, [(m[2]-m[0], -(m[3]-m[1]))]+DIAG, far=(6, 9, 13, 18))
+        if rs: r = min(rs); q = rs[r]; n = len(q); m = q[0]; tx = f'{n}× R{txt(r)}' if n > 1 else f'R{txt(r)}'; ctx.add(t='bend', r=r, n=n, text=tx); leader(b, w.pg(m[:2]), tx, [(m[2]-m[0], -(m[3]-m[1]))]+DIAG, far=(6, 9, 13, 18))
     for i, (nm, q) in enumerate(names or []): p = w.pg(q); leader(b, p, nm, [(1, 1.6), (-1, 1.6), (-1, -1.6), (1, -1.6), (2, 1), (-2, 1)], h=TH, dot=True, far=(12, 18, 25))
     if prof and w.short is None or ref: pass
     if ov and ref and v.F0 and any(abs(q['u']-pos) < 1e-3 for q in v.F0): y = w.pg((0, v.F0[0]['v']))[1]; b.p.line([(-4, y), (7, y)], dash='c'); [b.p.line([w.pg((x_, q['v']-q['d']/2)), w.pg((x_, q['v']+q['d']/2))], .35) for q in hole for x_ in js['孔面']]
@@ -646,7 +733,7 @@ def thick_dim(ctx, b, w, polys, t, W, H, tube=False, ref=False):
     k, a, c, o = best; c1, c2 = sorted((a[k], c[k]))
     if k == 0: at = w.pg((0, o))[1]+(-6 if o > H/2 else 6)
     else: at = w.pg((o, 0))[0]+(6 if o > W/2 else -6)
-    lin(ctx, b, w, k, c1, c2, at, o, o, rec=False, ref=ref); ctx.add(t='thick', val=float(num(t)), text=f'({num(t)})' if ref else num(t)); return k, int(at > (H*w.s if k == 0 else W*w.s))
+    lin(ctx, b, w, k, c1, c2, at, o, o, rec=False, ref=ref); ctx.add(t='thick', val=val(txt(t)), text=f'({txt(t)})' if ref else txt(t)); return k, int(at > (H*w.s if k == 0 else W*w.s))
 def sec_letter(b, let, P):
     w = tw(let, DH); b.p.text(let, *min(P, key=lambda q: (lambda h: h[0]*10+h[1])(b.p.hits((q[0], q[1]-DH*1.05, q[0]+w, q[1]+.2), .3))), DH, 'start', tag='sec')
 def cut_marks(b, v, k, pos, let, off=1.5):
@@ -660,11 +747,11 @@ def cut_marks(b, v, k, pos, let, off=1.5):
 
 # ───────────── 整張圖 ─────────────
 def table_block(ctx, cfg):
-    b = Block('table'); rows = [('代號', '數量×尺寸')]+[(a if a != '無' else '未標代號的孔', f'{n}×{t}'+(' 貫穿' if '牙' not in t else '')) for a, n, t in sorted(ctx.table, key=lambda q: q[0] == '無')]; h = 2.5; wd = [max(tw(r[i], h) for r in rows)+4 for i in range(2)]; rh = 5.5; x = [0, wd[0], sum(wd)]
+    b = Block('table'); rows = [('代號', '數量×尺寸')]+[(a if a != '無' else '未標代號的孔', f'{n}× {t}'+(' 貫穿' if '牙' not in t else '')) for a, n, t in sorted(ctx.table, key=lambda q: q[0] == '無')]; h = DH; wd = [max(tw(r[i], h) for r in rows)+4 for i in range(2)]; rh = 7; x = [0, wd[0], sum(wd)]
     for i in range(len(rows)+1): b.p.line([(0, i*rh), (x[-1], i*rh)], .35 if i in (0, 1, len(rows)) else .18)
     for q in x: b.p.line([(q, 0), (q, rh*len(rows))], .35 if q in (0, x[-1]) else .18)
     for i, r in enumerate(rows):
-        for j, t in enumerate(r): b.p.text(t, (x[j]+x[j+1])/2, i*rh+rh/2+1.1, h, 'middle', tag='table')
+        for j, t in enumerate(r): b.p.text(t, (x[j]+x[j+1])/2, i*rh+rh/2+1.6, h, 'middle', tag='table')
     return b
 def notes_block(cfg, maxw=200, h=3.5):
     b = Block('notes'); y = 0
@@ -832,7 +919,7 @@ def clear_pos(v, k, F, sides):
         if not any(a-m < x < b+m for a, b in bad): return x
     raise Fail('找不到避開孔的剖切位置')
 def thick_note(ctx, b, v, t):
-    tx = f't={num(t)}'; ctx.add(t='thick', val=float(num(t)), text=tx); from shapely.geometry import Point; P = poly_of([b.loops[0][0]]+b.loops[0][1]); best = None; PB = P.buffer(-1.2/v.s)
+    tx = f't{txt(t)}'; ctx.add(t='thick', val=val(txt(t)), text=tx); from shapely.geometry import Point; P = poly_of([b.loops[0][0]]+b.loops[0][1]); best = None; PB = P.buffer(-1.2/v.s)
     for i in range(4, 77):
         for j in range(1, 24):
             q = (v.w*i/80, v.h*j/24)
@@ -852,7 +939,7 @@ def frame2(n, size, free=False):
 def modify(sh, cfg, log):
     """設定檔的 [[改形]]：把孔改成定案形狀，全部從這裡開始就用改過的實體"""
     for m in cfg.get('改形', []):
-        n = 0; fills, cuts = [], []; bb = sh.BoundBox; d = m['孔']; R = [f for f in sh.Faces if isinstance(f.Surface, Part.Cylinder) and abs(2*f.Surface.Radius-d) < 2e-3 and abs(f.ParameterRange[1]-f.ParameterRange[0]) > 6.28]
+        n = 0; fills, cuts = [], []; bb = sh.BoundBox; d = m['孔']; R = [f for f in sh.Faces if isinstance(f.Surface, Part.Cylinder) and abs(2*f.Surface.Radius-d) < unit.slack(2e-3) and abs(f.ParameterRange[1]-f.ParameterRange[0]) > 6.28]
         for f in R:
             ax = f.Surface.Axis; i, _ = G.axis_name(ax); lo = [bb.XMin, bb.YMin, bb.ZMin][i]; L = [bb.XLength, bb.YLength, bb.ZLength][i]; c = list(f.Surface.Center); c[i] = lo-1; e = [0, 0, 0]; e[i] = 1; r = d/2
             if m['做法'] == 'D形':
@@ -862,9 +949,9 @@ def modify(sh, cfg, log):
                 if m['直徑'] < d: fills.append(Part.makeCylinder(r, L, V(*[lo if q == i else c[q] for q in range(3)]), V(*e)))
             else: raise Fail('不認得的改形做法：'+m['做法'])
             n += 1
-        if n != m['孔數']: raise Fail(f'改形：直徑 {d} 的孔找到 {n} 個，設定檔寫 {m["孔數"]} 個')
+        if n != m['孔數']: raise Fail(f'改形：直徑 {txt(d)} 的孔找到 {n} 個，設定檔寫 {m["孔數"]} 個')
         if fills: sh = sh.multiFuse(fills)      # 一次做完，比逐孔快很多
-        sh = sh.cut(cuts).removeSplitter(); log.append(f'{n} 個 Ø{num(d)} 孔改成{m["做法"]}（{m["出處"]}）')
+        sh = sh.cut(cuts).removeSplitter(); log.append(f'{n} 個 Ø{txt(d)} 孔改成{m["做法"]}（{m["出處"]}）')
     return sh.Solids[0]
 def heal(sh, log):
     """整片板的面有很小的台階（模型雜訊）→ 取最大面拉平"""
@@ -880,11 +967,11 @@ def heal(sh, log):
     r = fs[0].fuse(fs[1:]).removeSplitter()
     for f, p in []: pass
     if len(r.Solids) != 1 or abs(r.Volume-sh.Volume)/sh.Volume > .01: return sh
-    log.append(f'板面有 {num(max(top-p for f, p in P if f in near), 3)} mm 的台階，是模型接縫，已拉平成厚 {num(t)}'); return r.Solids[0]
+    log.append(f'板面有 {num(max(top-p for f, p in P if f in near), 3)} mm 的台階，是模型接縫，已拉平成厚 {txt(t)}'); return r.Solids[0]
 def cut_check(sh, R, along=()):
     """有沒切穿的地方就停下：標法只有「貫穿」一種，不停會漏標"""
     P = sorted({tuple(round(x, 1)+0. for x in p) for p in G.uncut(sh, R, along, NOISE)})
-    if P: raise Fail(f'有 {len(P)} 處沒切穿的形狀（盲孔、沉頭、淺槽、台階或倒角），還不支援，圖上會漏標。位置 (X, Y, Z)，從外形最小邊量：'+'、'.join(f'({num(x)}, {num(y)}, {num(z)})' for x, y, z in P[:6])+('…' if len(P) > 6 else ''))
+    if P: raise Fail(f'有 {len(P)} 處沒切穿的形狀（盲孔、沉頭、淺槽、台階或倒角），還不支援，圖上會漏標。位置 (X, Y, Z)，從外形最小邊量：'+'、'.join(f'({txt(x)}, {txt(y)}, {txt(z)})' for x, y, z in P[:6])+('…' if len(P) > 6 else ''))
 ODD = dict(turned='這是車削件（外形是圓柱），還不支援。支援的是平板、直角折板、有孔的定長型材', unknown='認不出這是哪一種零件，還不支援。支援的是平板、直角折板、有孔的定長型材')
 def through_check(sh, v, t):
     """每個孔都要貫穿；沒貫穿就不能用「貫穿」標"""
@@ -913,6 +1000,7 @@ def main(cfgp, outp):
     USED.clear(); NOTED.clear(); NOTED.update(q['孔'] for q in cfg.get('孔註', []))
     try:
         if cfg['_err']: raise Fail('；'.join(cfg['_err']))
+        res['unit'] = unit.use(cfg['_unit']).name; cfg = unit.to_mm(cfg)      # 從這裡開始，要和模型比的長度都是毫米
         hs = hashlib.sha256(open(cfg['_step'], 'rb').read()).hexdigest(); sh = Part.Shape(); res['sha256'] = hs
         try: sh.read(cfg['_step'])      # 每次都讀 STEP，不留暫存檔，結果才會每次一樣
         except Exception: raise Fail('STEP 讀不進來，檔案可能壞掉或不是 STEP：'+cfg['_step'])
@@ -936,8 +1024,8 @@ def main(cfgp, outp):
                 if not R['wall'] and not cfg['_stock']: raise Fail('型材斷面不是等壁厚的方管，尺寸標不全。買現成型材就在設定檔寫 [型材] 和型號出處')
         if R['kind'] != 'profile': cut_check(solid, R)
         why = []; got = spare = None
-        for sheet in SHEETS:
-            for s in SCALES:
+        for sheet in unit.cur.sheets:
+            for s in unit.cur.scales:
                 if spare and s <= spare[3].s: break
                 try:
                     g_ = build(whole, solid, R, copy.deepcopy(cfg), sheet, s)
@@ -949,11 +1037,11 @@ def main(cfgp, outp):
         got = got or spare
         if not got: raise Fail('每種圖紙和比例都放不下：'+'｜'.join(why[-8:]))
         ctx, pg, blocks, v = got
-        lost = [f'[[{k}]]「{q[a]}」' for k, a in (('孔註', '孔'), ('特別公差', '尺寸')) for q in cfg.get(k, []) if q.get(a) not in USED]
+        lost = [f'[[{k}]]「{txt(q[a]) if unit.isnum(q[a]) else q[a]}」' for k, a in (('孔註', '孔'), ('特別公差', '尺寸')) for q in cfg.get(k, []) if q.get(a) not in USED]
         if lost: raise Fail('設定檔寫了，圖上找不到對應的孔或尺寸：'+'、'.join(lost))
         if R['kind'] == 'plate': through_check(solid, v, R['t'])
         d = cfg['_val']; tol = '；'.join(x for x in (d('一般公差'), f'孔位 {d("孔位公差")}' if d('孔位公差') else '') if x); qn = cfg['件數']
-        title = dict(cfg['_title'], title=cfg['圖名'], drawing_number=cfg['圖號'], revision_index=cfg.get('版次', 'A'), date_of_issue=str(cfg.get('日期', '')), scale=sc_text(v.s), part_material=d('材料'), general_tolerances=tol, supplementary_title_1=(f"數量：{qn['值']} {qn.get('單位', '件')}"+(f"（{qn['說明']}）" if qn.get('說明') else '')) if qn['值'] != '' else '', supplementary_title_2='單位：mm'+(f'　表面：{d("表面處理")}' if d('表面處理') else ''))
+        title = dict(cfg['_title'], title=cfg['圖名'], drawing_number=cfg['圖號'], revision_index=cfg.get('版次', 'A'), date_of_issue=str(cfg.get('日期', '')), scale=sc_text(v.s), part_material=d('材料'), general_tolerances=tol, supplementary_title_1=(f"數量：{qn['值']} {qn.get('單位', '件')}"+(f"（{qn['說明']}）" if qn.get('說明') else '')) if qn['值'] != '' else '', supplementary_title_2=f'單位：{unit.cur.label}'+(f'　表面：{d("表面處理")}' if d('表面處理') else ''))
         views = []; k = 0
         for b in blocks:
             for w in b.views:

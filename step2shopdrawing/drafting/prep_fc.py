@@ -94,6 +94,7 @@ def model(C):
         pan = [panel(R["main"], R["n"], R, C)]
         class W: faces = [R["main"]]
         P.cut_check(sh, R); P.through_check(sh, W, t)
+        if G.disc(G.Loop(R["main"].OuterWire, lambda q: tuple(q[i] for i in pan[0]["ax"]))): raise P.Fail("外形是圓的平板，混合製圖還不支援（沒有標外徑的指令）。改用全自動：python -m step2shopdrawing 零件.toml")
     elif kind == "bent":
         P.cut_check(sh, R); FL = G.flanges(sh, G.planes(sh), t)
         for f, n, g in FL:

@@ -6,6 +6,8 @@ def t(name, got, want):
 t('一行一個字，劃掉', check.leftover([C1], [(C1, [C1])]), [])
 t('隔 2 mm 的兩個代號被併成一行，劃掉', check.leftover([C1, C2], [(one, [C1, C2])]), [])
 t('併成一行但只有一個在排版清單，留著', check.leftover([C1], [(one, [C1, C2])]), [one])
+t('併成一行又併成一段，照每個字劃掉', check.leftover([C1, C2], [(one, [one], [C1, C2])]), [])
+t('併成一段但只有一個在排版清單，留著', check.leftover([C1], [(one, [one], [C1, C2])]), [one])
 t('同一個位置印兩次，第二個留著', check.leftover([C1], [(C1, [C1]), (C1, [C1])]), [C1])
 t('內容不同，留著', check.leftover([C1], [(('D', C1[1]), [('D', C1[1])])]), [('D', C1[1])])
 b = check.shrink('C', [340.7, 316.0, 346.8, 328.1]); t('單一字母照橫字縮框', b[1] > 316*check.MM+.5, True)

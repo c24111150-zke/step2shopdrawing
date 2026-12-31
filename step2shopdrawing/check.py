@@ -2,19 +2,28 @@
 每一條都獨立讀 PDF／STEP／plan.json，不通過就標失敗。"""
 import os, sys, json, math, re, html, hashlib, importlib.util
 from collections import Counter, defaultdict
-import pymupdf, ezdxf, cfg, env, tol, keydims
+import pymupdf, ezdxf, cfg, env, tol, keydims, unit
 from ezdxf import units
 HERE = os.path.dirname(os.path.abspath(__file__)).replace('\\', '/'); MM = 25.4/72; TOL = .045
 nospace = lambda s: re.sub(r'\s', '', s)
-def num(x, n=2): t = f'{x:.{n}f}'.rstrip('0').rstrip('.'); return '0' if t in ('-0', '') else t
+def num(x, n=2): return unit.txt(x, n-2)      # 毫米 → 圖上的寫法
 
 # ───────────── 1. 只用圖上的數字重建零件，和 STEP 比 ─────────────
+def rim(lp): return len(lp) == 1 and lp[0]['k'] == 'arc' and lp[0]['ang'] > 6.28      # 這一圈是一個完整的圓
 def rebuild(R):
     """回傳 (問題清單, 重建後和 STEP 的最大差)"""
     bad = []; adj = defaultdict(list); worst = 0.
     for r in R['rec']:
         if r['t'] == 'lin':
             a, b = (r['a'][0], round(r['a'][1], 3)), (r['b'][0], round(r['b'][1], 3)); sg = 1 if b[1] > a[1] else -1; adj[a].append((b, sg*r['val'])); adj[b].append((a, -sg*r['val']))
+    od = [r['val'] for r in R['rec'] if r['t'] == 'od']
+    if od and R['kind'] == 'plate' and rim(R['faces'][0]['loops'][0]):      # 圓板：外徑一個數字定出兩個方向的外形和圓心
+        for i, _ in R['faces'][0]['ax']:
+            D = R['bbox'][i]
+            for c, d in [(round(D, 3), od[0])]+[(c, od[0]/2) for c in {round(D/2, 3)}|{c for j, c in list(adj) if j == i and abs(c-D/2) < .003}]: adj[i, 0.].append(((i, c), d)); adj[i, c].append(((i, 0.), -d))
+    pcs = []      # 節圓：直徑、數量、第一個孔的角度，算出每個孔該在哪裡（圓心在外徑的一半）
+    for r in R['rec']:
+        if r['t'] == 'pcd' and od: a = r['base']+r['sg']*next((q['val'] for q in R['rec'] if q['t'] == 'ang' and q['pc'] == r['pc']), 0.); pcs.append((r, [(od[0]/2+r['val']/2*math.cos(math.radians(a+360*i/r['n'])), od[0]/2+r['val']/2*math.sin(math.radians(a+360*i/r['n']))) for i in range(r['n'])]))
     X = {}      # 從三個方向的 0（外形最小邊）出發，只用標出來的數字往外算
     for i in range(3):
         st = [(i, 0.)]; X[(i, 0.)] = 0.
@@ -22,15 +31,15 @@ def rebuild(R):
             a = st.pop()
             for b, d in adj[a]:
                 if b not in X: X[b] = X[a]+d; st.append(b)
-                elif abs(X[b]-X[a]-d) > .011: bad.append(f'尺寸互相矛盾：{"XYZ"[i]} {b[1]}')
+                elif abs(X[b]-X[a]-d) > unit.slack(.011, 2): bad.append(f'尺寸互相矛盾：{"XYZ"[i]} {b[1]}')
     for a in adj:
         if a not in X: bad.append(f'尺寸沒有接到基準：{"XYZ"[a[0]]} {num(a[1])}')
     L = R['bbox']
     for i in range(3):
         d = next((v for (k, c), v in X.items() if k == i and abs(c-L[i]) < TOL), None)
         if d is None and not (R['kind'] == 'plate' and abs(L[i]-R['t']) < .05): bad.append(f'外形 {"XYZ"[i]} 方向 {num(L[i])} 沒有標')
-    if R['kind'] == 'profile' and (R.get('wall') or not R.get('stock')) and not any(r['t'] == 'thick' and abs(r['val']-(R.get('wall') or -1)) < .006 for r in R['rec']): bad.append('管壁厚沒有標或標錯')      # 市售的方管也要標，不然不知道要買多厚的
-    if R['kind'] in ('plate', 'bent') and not any(r['t'] == 'thick' and abs(r['val']-R['t']) < .006 for r in R['rec']): bad.append('板厚沒有標或標錯')
+    if R['kind'] == 'profile' and (R.get('wall') or not R.get('stock')) and not any(r['t'] == 'thick' and abs(r['val']-(R.get('wall') or -1)) < unit.slack(.006) for r in R['rec']): bad.append('管壁厚沒有標或標錯')      # 市售的方管也要標，不然不知道要買多厚的
+    if R['kind'] in ('plate', 'bent') and not any(r['t'] == 'thick' and abs(r['val']-R['t']) < unit.slack(.006) for r in R['rec']): bad.append('板厚沒有標或標錯')
     sizes = [r['key'] for r in R['rec'] if r['t'] == 'size']; rads = {r['r'] for r in R['rec'] if r['t'] in ('rad', 'bend')}; flats = [r['val'] for r in R['rec'] if r['t'] == 'flat']; seen = Counter()
     for f in R['faces']:
         W = (f['w'], f['h'])
@@ -41,16 +50,24 @@ def rebuild(R):
         for n, lp in enumerate(f['loops']):
             P = [p for g in lp for p in ([g['a'], g['b']] if g['k'] == 'line' else [])]; A = [g for g in lp if g['k'] == 'arc']; full = len(lp) == 1 and A and A[0]['ang'] > 6.28
             u = [p[0] for p in P]+[z for g in A for z in (g['c'][0]-g['r'], g['c'][0]+g['r']) if full or len(A) > 1 and n]; v = [p[1] for p in P]+[z for g in A for z in (g['c'][1]-g['r'], g['c'][1]+g['r']) if full or len(A) > 1 and n]
+            if full and n == 0:      # 外圈是圓：要標外徑，不是孔
+                d = 2*A[0]['r']
+                if not od: bad.append(f'外徑 Ø{num(d)} 沒有標')
+                elif len(od) > 1 or abs(od[0]-d) > unit.slack(.0051): bad.append(f'外徑標 Ø{"、Ø".join(map(num, od))}，STEP 是 Ø{num(d, 3)}')
+                continue
             if full:
                 c = A[0]['c']; d = 2*A[0]['r']; k = next((q for q in sizes if q[0] == 'hole' and abs(q[1]-d) < .003), None); seen['hole', round(d, 2)] += 1
                 e = [direct(0, c[0]), direct(1, c[1])]
+                if None in e:
+                    q = min(((math.dist(p, c), p, P_) for r, P_ in pcs if abs(r['key'][1]-d) < .003 for p in P_), key=lambda q: q[0], default=None)
+                    if q and q[0] < .1: e = list(q[1]); q[2].remove(q[1])      # 一個位置只能對一個孔
                 if k is None: bad.append(f'孔 Ø{num(d)} 沒有標尺寸')
                 if None in e: bad.append(f'Ø{num(d)} 的孔 ({num(c[0])}, {num(c[1])}) 位置漏標')
-                else: worst = max(worst, abs(e[0]-c[0]), abs(e[1]-c[1]), abs(round(k[1], 2)-d)/2 if k else 0)
+                else: worst = max(worst, abs(e[0]-c[0]), abs(e[1]-c[1]), abs(unit.val(num(k[1]))-d)/2 if k else 0)
                 continue
             if n and len(A) == 1 and len(P) == 2 and A[0]['ang'] > math.pi:      # D 形孔
                 c = A[0]['c']; k = next((q for q in sizes if q[0] == 'dhole' and abs(q[1]-2*A[0]['r']) < .003), None); seen['dhole', round(2*A[0]['r'], 2)] += 1; e = [direct(0, c[0]), direct(1, c[1])]; fl = min(abs(P[0][0]-c[0]) if abs(P[0][0]-P[1][0]) < 1e-3 else 9e9, abs(P[0][1]-c[1]) if abs(P[0][1]-P[1][1]) < 1e-3 else 9e9)
-                if k is None or None in e or not any(abs(q-fl) < .006 for q in flats): bad.append(f'D 形孔 ({num(c[0])}, {num(c[1])}) 尺寸不全')
+                if k is None or None in e or not any(abs(q-fl) < unit.slack(.006) for q in flats): bad.append(f'D 形孔 ({num(c[0])}, {num(c[1])}) 尺寸不全')
                 else: worst = max(worst, abs(e[0]-c[0]), abs(e[1]-c[1]))
                 continue
             box = None
@@ -95,6 +112,7 @@ def rebuild(R):
         if r['t'] == 'size' and r['key'][0] in ('hole', 'dhole', 'rect', 'slot'):
             k = r['key']; got = seen[(k[0], round(k[1], 2)) if k[0] in ('hole', 'dhole') else (k[0], round(k[1], 2), round(k[2], 2))]
             if got != r['n']: bad.append(f'「{r["text"]}」的數量和 STEP 的 {got} 個不同')
+    bad += [f'節圓 {r["text"]} 上照圖會多做 {len(P_)} 個 Ø{num(r["key"][1])} 孔，STEP 沒有' for r, P_ in pcs if P_]
     if worst > .05: bad.append(f'照圖上數字做出來和 STEP 差 {worst:.3f} mm')
     bad += [f'同一個尺寸標了兩次：{q}' for q in R['over']]
     return list(dict.fromkeys(bad)), worst
@@ -106,20 +124,21 @@ def shrink(t, b):      # PDF 字框（pt）縮到實際數字大小（mm）
 
 def leftover(T, lines):
     """FreeCAD 26 起，圖框裡的字在 PDF 也是文字（1.1 是線條），會和排版清單的同一個字重複：位置和內容都相同的一對一劃掉，多出來的留著檢查。
-    lines：[(整行, [行內每一段])]。PDF 會把同一高度的兩個字併成一行，整行對不上時改用每一段對，全部對上才劃掉。"""
+    lines：[(整行, [行內每一段], [行內每個以空格隔開的字])]，後面的可以省略。PDF 會把同一高度的兩個字併成一行，靠得近時連段都併在一起；整行對不上時改用每一段對，再改用每個字對，全部對上才劃掉。"""
     plain = lambda t: re.sub(r'[\s\u2e80-\u9fff]', '', t); left = list(T); rest = []
     def hit(t, b, L): return next((q for q in L if plain(q[0]) == plain(t) and math.dist(((q[1][0]+q[1][2])/2, (q[1][1]+q[1][3])/2), ((b[0]+b[2])/2, (b[1]+b[3])/2)) < 1.2), None)
-    for whole, parts in lines:
+    for whole, *alts in lines:
         k = hit(*whole, left)
         if k: left.remove(k); continue
-        L = list(left)
-        for p in parts:
-            k = hit(*p, L)
-            if not k: break
-            L.remove(k)
-        else:
-            if len(parts) > 1: left = L; continue
-        rest.append(whole)
+        for parts in alts:
+            L = list(left)
+            for p in parts:
+                k = hit(*p, L)
+                if not k: break
+                L.remove(k)
+            else:
+                if len(parts) > 1: left = L; break
+        else: rest.append(whole)
     return rest
 
 def look(R, pdf, svg):
@@ -128,10 +147,10 @@ def look(R, pdf, svg):
     if abs(g.rect.width*MM-W) > 1 or abs(g.rect.height*MM-H) > 1: bad.append('PDF 紙張大小不對')
     T = [(q['t'], q['box']) for q in R['prim'] if q['k'] == 'text' and q['tag'] != 'note']; words = [(w[4], [v*MM for v in w[:4]]) for w in g.get_text('words')]
     inner = lambda b: b[0] > 20 and b[2] < W-10 and b[1] > 10 and b[3] < H-10 and not (b[0] > W-190 and b[1] > H-70)
-    lines = [l for b in g.get_text('dict')['blocks'] for l in b.get('lines', [])]; dimT = []
+    lines = [l for b in g.get_text('dict')['blocks'] for l in b.get('lines', [])]; dimT = []; near = lambda w, b: b[0]-.5 <= (w[0]+w[2])/2 <= b[2]+.5 and b[1]-.5 <= (w[1]+w[3])/2 <= b[3]+.5; W_ = g.get_text('words')
     for l in lines:
         t = ''.join(s['text'] for s in l['spans']).strip()
-        if t and inner([v*MM for v in l['bbox']]): dimT.append(((t, shrink(t, l['bbox'])), [(s['text'].strip(), shrink(s['text'].strip(), s['bbox'])) for s in l['spans'] if s['text'].strip()]))
+        if t and inner([v*MM for v in l['bbox']]): dimT.append(((t, shrink(t, l['bbox'])), [(s['text'].strip(), shrink(s['text'].strip(), s['bbox'])) for s in l['spans'] if s['text'].strip()], [(w[4], shrink(w[4], w[:4])) for w in W_ if near(w, l['bbox']) and w[4] in t]))
     rest = leftover(T, dimT)
     A = T+rest
     for i, (a, p) in enumerate(A):
@@ -156,6 +175,11 @@ def look(R, pdf, svg):
     for r in R['rec']:
         for t in {r.get('text', '')}:
             if t and re.sub(r'\s', '', t) not in flat: bad.append(f'「{t}」沒有出現在 PDF 上')
+    for q in R['dims']:      # 公差真的印對：在這個尺寸旁邊找每一行字
+        if not q.get('tol'): continue
+        near_ = [re.sub(r'\s', '', s['text']).replace('−', '-') for l in lines for s in l['spans'] if math.dist(((s['bbox'][0]+s['bbox'][2])/2*MM, (s['bbox'][1]+s['bbox'][3])/2*MM), q['pos']) < 30]+[p['t'] for p in R['prim'] if p['k'] == 'text' and p['tag'] == 'tol' and math.dist((p['x'], p['y']), q['pos']) < 30]
+        for t in q['tol'][4]:
+            if not any(x == t or t[0] == '±' and x.endswith(t) for x in near_): bad.append(f'尺寸 {q["text"]} 的公差應該是 {q["tol"][1]}，圖上沒有印出「{t}」')
     if g.get_images(): bad.append('PDF 裡有點陣圖')
     return list(dict.fromkeys(bad))
 def outline(R, pdf):
@@ -226,7 +250,7 @@ def auto(R, C):
 # ───────────── 4. 附帶檔案 ─────────────
 def dxf(R, fn):
     """1:1 外形。平板可直接切割；折板是成品視圖，不是展開圖"""
-    d = ezdxf.new('R2010', setup=True); d.units = units.MM; m = d.modelspace(); LY = '成品外形' if R['kind'] == 'bent' else 'CUT'; d.layers.add(LY, color=7); d.layers.add('TEXT', color=3); y0 = 0; n = Counter(); note = []
+    d = ezdxf.new('R2010', setup=True); z = 1/unit.cur.mm; d.units = {'mm': units.MM, '英吋': units.IN}[unit.cur.name]; m = d.modelspace(); LY = '成品外形' if R['kind'] == 'bent' else 'CUT'; d.layers.add(LY, color=7); d.layers.add('TEXT', color=3); y0 = 0; n = Counter(); note = []
     sp = [r for r in R['rec'] if r['t'] == 'lin' and r.get('tol') and abs(r['tol'][2]+r['tol'][3]) > 1e-9]      # 上下對稱的公差（像孔距 ±0.3），中間值就是標稱，不用動也不用寫
     for nf, f in enumerate(R['faces']):
         if nf: y0 -= f['h']+40      # 往下排，先讓出這一面自己的高度，才不會疊到上一面
@@ -240,21 +264,21 @@ def dxf(R, fn):
                         if abs(c-lo) < .01: c -= dl/2
                         elif abs(c-hi) < .01: c += dl/2
                         q[k] = c if s > 0 else W-c
-            return (q[0], q[1]+y0)
+            return (q[0]*z, (q[1]+y0)*z)
         for j, lp in enumerate(f['loops']):
             for g in lp:
                 if g['k'] == 'line': m.add_line(mv(g['a'], j == 0), mv(g['b'], j == 0), dxfattribs={'layer': LY})
-                elif g['k'] == 'arc' and g['ang'] > 6.28: m.add_circle(mv(g['c'], False), g['r'], dxfattribs={'layer': LY}); n['circle'] += 1
+                elif g['k'] == 'arc' and g['ang'] > 6.28: m.add_circle(mv(g['c'], False), g['r']*z, dxfattribs={'layer': LY}); n['circle'] += 1
                 elif g['k'] == 'arc':
                     c = g['c']; an = lambda p: math.degrees(math.atan2(p[1]-c[1], p[0]-c[0])); a, b, mm = an(g['a']), an(g['b']), an(g['m'])
                     if (mm-a) % 360 > (b-a) % 360: a, b = b, a
-                    m.add_arc(mv(c, False), g['r'], a, b, dxfattribs={'layer': LY})
-        if len(R['faces']) > 1 or R['kind'] == 'bent': m.add_text(f'{R["no"]} {f["view"]} 成品視圖，非展開圖，不能直接切割。外形不含折彎區，尺寸看 PDF', height=5, dxfattribs={'layer': 'TEXT'}).set_placement((0, y0-12))
+                    m.add_arc(mv(c, False), g['r']*z, a, b, dxfattribs={'layer': LY})
+        if len(R['faces']) > 1 or R['kind'] == 'bent': m.add_text(f'{R["no"]} {f["view"]} 成品視圖，非展開圖，不能直接切割。外形不含折彎區，尺寸看 PDF', height=5*z, dxfattribs={'layer': 'TEXT'}).set_placement((0, (y0-12)*z))
     if sp: note.append('DXF 的缺口畫在公差中間值：'+'、'.join(num(r['val']+(r['tol'][2]+r['tol'][3])/2) for r in sp))
     d.saveas(fn); q = ezdxf.readfile(fn); want = sum(1 for f in R['faces'] for lp in f['loops'] if len(lp) == 1 and lp[0]['k'] == 'arc'); got = len(q.modelspace().query('CIRCLE')); bad = []
     if got != want: bad.append(f'DXF 圓孔 {got} 個，STEP {want} 個')
     if q.audit().errors: bad.append('DXF 檔有錯')
-    ends = Counter((round(p[0], 2)+0., round(p[1], 2)+0.) for e in q.modelspace().query('LINE ARC') for p in ((e.dxf.start, e.dxf.end) if e.dxftype() == 'LINE' else (e.start_point, e.end_point)))
+    ends = Counter((round(p[0]/z, 2)+0., round(p[1]/z, 2)+0.) for e in q.modelspace().query('LINE ARC') for p in ((e.dxf.start, e.dxf.end) if e.dxftype() == 'LINE' else (e.start_point, e.end_point)))
     if any(v % 2 for v in ends.values()): bad.append('DXF 輪廓沒有封閉')
     return bad, note
 def rel(p, root):
@@ -262,17 +286,17 @@ def rel(p, root):
     except ValueError: q = p      # 不同磁碟
     return q.replace(chr(92), '/')
 def sources(R, C, fn, note):
-    v = lambda k: C[k]; o = [f'# {R["no"]} {C["圖名"]}　來源', '', f'零件形狀、尺寸、孔數：`{rel(R["step"], C["_root"])}`，SHA-256 `{R["sha256"]}`。', f'三個外形尺寸：{"、".join(num(x) for x in R["bbox"])}。', '']
+    v = lambda k: C[k]; o = [f'# {R["no"]} {C["圖名"]}　來源', '', f'零件形狀、尺寸、孔數：`{rel(R["step"], C["_root"])}`，SHA-256 `{R["sha256"]}`。', f'三個外形尺寸：{"、".join(num(x) for x in R["bbox"])}{"" if unit.cur.mm == 1 else "（"+unit.cur.label+"）"}。', '']
     for k in ('件數', '材料', '表面處理', '一般公差', '孔位公差', '缺口位置公差', '板厚公差', '折彎角公差', '折彎內R', '型材'):
         if k in C and C[k].get('出處'): q = C[k]; o += [f'- {k}：{q.get("值", q.get("名稱", ""))}{q.get("單位", "")}　{q.get("說明", "")}', f'  出處：{q["出處"]}']
     for k in ('特別公差', '孔註', '改形'):
         for q in C.get(k, []): o += [f'- {k}：'+'，'.join(f'{a} {b}' for a, b in q.items() if a != '出處'), f'  出處：{q["出處"]}']
-    o += ['- 標題欄的繪圖、單位、狀態：專案設定檔 step2shopdrawing.toml；核准留白。', '- 圖框和標題欄：FreeCAD 內附的 ISO 5457 樣板檔（TechDraw/Templates/ISO），格子不動，欄名換成中文。', '- 尺寸標法和比例沒有另外引用標準。', '- 一般公差只管尺寸大小，不管孔位；孔位沒有另外標公差時列在待確認。', '', '## 註記', '']
+    o += ['- 標題欄的繪圖、單位、狀態：專案設定檔 step2shopdrawing.toml；核准留白。', f'- 圖框和標題欄：{unit.cur.frame}。', '- 尺寸標法和比例沒有另外引用標準。', '- 一般公差只管尺寸大小，不管孔位；孔位沒有另外標公差時列在待確認。', '', '## 註記', '']
     for i, q in enumerate(C.get('註記', []), 1): short = q.get('關鍵') or ''.join(re.findall('[\u4e00-\u9fff]', q['文'])); o.append(f'- {i} {short}：圖上寫「{q["文"]}」，{q["出處"]}')
     if C.get('_key'): o += ['', '## 關鍵尺寸', '', '需求或型錄寫的尺寸，和 3D 檔比過，相同。位置從外形最小邊量。', '']+[f'- {x}' for x in C['_key']]
     if C.get('_tol'): o += ['', '## 公差檢查', '', '廠商做得到的誤差 ≤ 圖上的公差 ≤ 裝配能容許的誤差。ISO 2768 的數值照 1989 版表 1，2026 版沒有更新數值。', '']+[f'- {x}' for x in C['_tol']]
     if C['待確認']: o += ['', '## 待確認的值（沒有權威出處）', '']+[f'- {q["項目"]}：{q["說明"]}' for q in C['待確認']]
-    T = list(dict.fromkeys([r['text'] for r in R['rec'] if r.get('text')]+[f'R{num(r["r"])}' for r in R['rec'] if 'r' in r])); H = [f'{n}×{t}'+(' 貫穿' if 'Ø' in t else '') for _, n, t in R['table']]
+    T = list(dict.fromkeys([r['text'] for r in R['rec'] if r.get('text')]+[f'R{num(r["r"])}' for r in R['rec'] if 'r' in r])); H = [f'{n}× {t}'+(' 貫穿' if 'Ø' in t else '') for _, n, t in R['table']]
     o += ['', '## 圖上尺寸', '', '都從上面的 STEP 量出，出圖後再用圖上的數字重建零件，和 STEP 比對過。', '']+[f'- {t}' for t in T+H]+(['- 孔表用字：代號、數量×尺寸、未標代號的孔、貫穿'] if H else [])
     if R['log'] or R['merge'] or note: o += ['', '## 模型整理', '']+[f'- {x}' for x in R['log']+R['merge']+note]
     open(fn, 'w', encoding='utf-8').write('\n'.join(o)+'\n')
@@ -283,7 +307,7 @@ def near(R):
 def close(R):
     """同一側兩條延伸線在紙上幾乎疊在一起，看不出哪個數字是哪個孔"""
     X = defaultdict(dict); [X[r['view'], r['side']].update({r['at']: r['text']}) for r in R['rec'] if r['t'] == 'lin' and 'side' in r]
-    L = [f'{x[a]} 和 {x[b]}' for x in X.values() for a, b in zip(sorted(x), sorted(x)[1:]) if b-a < .5 and abs(float(x[a])-float(x[b])) >= .1]
+    L = [f'{x[a]} 和 {x[b]}' for x in X.values() for a, b in zip(sorted(x), sorted(x)[1:]) if b-a < .5 and abs(unit.val(x[a])-unit.val(x[b])) >= .1]
     return [dict(項目='看不清楚的座標', 說明='、'.join(L)+' 在紙上隔不到 0.5 mm，看不出哪個數字是哪個孔。放大看圖確認；看得懂就在設定檔寫同名的 [[待確認]]，"擋加工" = false', 擋加工=True)] if L else []
 def corners(R):
     L = sorted({r['text'] for r in R['rec'] if r['t'] == 'size' and r['key'][0] == 'rect' and ' R' not in r['text']}); f = [lp for f in R['faces'] for lp in f['loops'][1:] if len(lp) == 4 and all(g['k'] == 'line' for g in lp)]
@@ -292,7 +316,7 @@ def pending(R, C, fn):
     P = C['待確認']; o = [f'# {C["圖號"]} {C["圖名"]}　待確認', '', '這些值沒有權威出處，圖上沒有標，或標了但要再確認。不要把這個檔案附給廠商。', '']+[f'- {q["項目"]}：{q["說明"]}' for q in P]; open(fn, 'w', encoding='utf-8').write('\n'.join(o)+'\n')
 def one(c, out, work):
     n = os.path.splitext(os.path.basename(c))[0]; d = f'{out}/{n}'; w = f'{work}/{n}'; R = json.load(open(w+'/plan.json', encoding='utf-8')); r = dict(no=R['no'], name='', checks={}, skip=[]); C = cfg.load(c) if not (R.get('errors') and not R['ok']) or os.path.exists(c) else {}
-    r['name'] = C.get('圖名', ''); r['pending'] = r['must'] = []; K = r['checks']
+    unit.use(R.get('unit')); r['name'] = C.get('圖名', ''); r['pending'] = r['must'] = []; K = r['checks']
     for f in ('png', 'dxf'): 
         if os.path.exists(f'{d}/{n}.{f}'): os.remove(f'{d}/{n}.{f}')
     if not R['ok'] and os.path.exists(f'{d}/{n}.pdf'): os.remove(f'{d}/{n}.pdf')      # 不留舊圖，免得被當成有效
@@ -300,15 +324,16 @@ def one(c, out, work):
     J = json.load(open(w+'/render.json', encoding='utf-8')) if os.path.exists(w+'/render.json') else dict(error='FreeCAD 沒有回應')
     if 'error' in J: K['出圖'] = [J['error'].strip().split('\n')[-1]]; r['status'] = '失敗'; return r
     K['裝得起來'], K['廠商做得到'], P_, C['_tol'] = tol.check(R, C); K['關鍵尺寸'], C['_key'] = keydims.check(R, C); C['待確認'] += auto(R, C)+P_
-    if '折彎內R' in C and R['kind'] == 'bent': K['折彎內 R'] = [f'設定檔寫 {C["折彎內R"]["值"]}，模型是 {num(q["r"])}' for q in R['rec'] if q['t'] == 'bend' and str(C['折彎內R']['值']).lstrip('R') != num(q['r'])]
+    if '折彎內R' in C and R['kind'] == 'bent': K['折彎內 R'] = [f'設定檔寫 {C["折彎內R"]["值"]}，模型是 {num(q["r"])}' for q in R['rec'] if q['t'] == 'bend' and unit.cur.clean(str(C['折彎內R']['值']).lstrip('R')) != num(q['r'])]
     r['hint'] = [q['說明'] for q in C['待確認'] if q.get('提醒')]; r['pending'] = [q['項目'] for q in C['待確認']]; r['must'] = [q['項目'] for q in C['待確認'] if q.get('擋加工')]; R['blank'] = C['_blank']
-    R['notes'] = C.get('註記', []); R['qty'] = C['件數']['值']; R['explained'] = [r_['val'] for r_ in R['rec'] if r_['t'] == 'flat']+[m['直徑'] for m in C.get('改形', []) if '直徑' in m]
+    R['notes'] = C.get('註記', []); R['qty'] = C['件數']['值']; R['explained'] = [r_['val'] for r_ in R['rec'] if r_['t'] == 'flat']+[m['直徑'] for m in unit.to_mm(C).get('改形', []) if '直徑' in m]
     if R['merge'] or R['log']: R['explained'] += [q['val'] for q in R['rec'] if q['t'] == 'lin']
     R['centers'] = [x for f in R['faces'] for lp in f['loops'][1:] if len(lp) > 1 for k in (0, 1) for z in [[g[e][k] for g in lp for e in ('a', 'b')]] for c in [(min(z)+max(z))/2] for x in (c, (f['w'], f['h'])[k]-c)]
-    pdf = f'{d}/{n}.pdf'; svg = f'{d}/{n}_sheet.svg'; pymupdf.open(pdf)[0].get_pixmap(dpi=200 if R['sheet']['W'] < 500 else 150).save(f'{d}/{n}.png'); K['反推零件'], r['worst'] = rebuild(R); K['尺寸量測'] = [f'{q["text"]} 量到 {q["measured"]}' for q in J['dims'] if abs(q['measured']-q['want']) > .005 or abs(float(q['text'].strip('()'))-q['want']) > .0051]; K['重疊和壓線'] = look(R, pdf, svg); K['輪廓'] = outline(R, pdf); K['標題欄'] = titles(R, J); K['DXF'], note = dxf(R, f'{d}/{n}.dxf'); sources(R, C, f'{d}/{n}_來源.md', note); pending(R, C, f'{d}/{n}_待確認.md')
+    if C['_unit'] != R.get('unit', 'mm'): K['尺寸單位'] = [f'設定檔改成 {C["_unit"]}，圖還是 {R.get("unit", "mm")}，要重新出圖']
+    pdf = f'{d}/{n}.pdf'; svg = f'{d}/{n}_sheet.svg'; pymupdf.open(pdf)[0].get_pixmap(dpi=200 if R['sheet']['W'] < 500 else 150).save(f'{d}/{n}.png'); K['反推零件'], r['worst'] = rebuild(R); K['尺寸量測'] = [f'{q["text"]} 量到 {q["measured"]}' for q in J['dims'] if abs(q['measured']-q['want']) > .005 or abs(unit.val(q['text'].strip('()'))-q['want']) > unit.slack(.0051)]; K['重疊和壓線'] = look(R, pdf, svg); K['輪廓'] = outline(R, pdf); K['標題欄'] = titles(R, J); K['DXF'], note = dxf(R, f'{d}/{n}.dxf'); sources(R, C, f'{d}/{n}_來源.md', note); pending(R, C, f'{d}/{n}_待確認.md')
     if R['warn']: K['排版'] = R['warn']
     K['出處'] = C['_err']
-    K['對話文字'] = talk(R); K['外掛檢查'], r['skip'] = plugin(R, C, d); r['sheet'] = R['sheet']['name']; r['scale'] = R['title']['scale']; r['kind'] = R['kind']; r['holes'] = list(dict.fromkeys([q['text'] for q in R['rec'] if q['t'] == 'size' and q.get('text')]+[f'{n_}×{t}' for _, n_, t in R['table']])); r['sha'] = {k_: sha(p_) for k_, p_ in dict(pdf=pdf, dxf=f'{d}/{n}.dxf', step=C['_step'], cfg=C['_path']).items()}; r['basis'] = cfg.basis(C); r['files'] = dict(step=C['_step'], cfg=C['_path'], dir=os.path.abspath(d).replace('\\', '/')); r['rev'] = C['版次']; r['status'] = '失敗' if any(K.values()) else '待確認' if r['must'] else '通過'; return r
+    K['對話文字'] = talk(R); K['外掛檢查'], r['skip'] = plugin(R, C, d); r['sheet'] = R['sheet']['name']; r['scale'] = R['title']['scale']; r['kind'] = R['kind']; r['holes'] = list(dict.fromkeys([q['text'] for q in R['rec'] if q['t'] == 'size' and q.get('text')]+[f'{n_}× {t}' for _, n_, t in R['table']])); r['sha'] = {k_: sha(p_) for k_, p_ in dict(pdf=pdf, dxf=f'{d}/{n}.dxf', step=C['_step'], cfg=C['_path']).items()}; r['basis'] = cfg.basis(C); r['files'] = dict(step=C['_step'], cfg=C['_path'], dir=os.path.abspath(d).replace('\\', '/')); r['rev'] = C['版次']; r['status'] = '失敗' if any(K.values()) else '待確認' if r['must'] else '通過'; return r
 sha = lambda p: hashlib.sha256(open(p, 'rb').read()).hexdigest()
 def safe(c, out, work):
     import traceback

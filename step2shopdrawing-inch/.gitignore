@@ -1,0 +1,10 @@
+__pycache__/
+*.egg-info/
+build/
+dist/
+/out/
+examples/**/out/
+examples/**/_work/
+送加工/
+tests/_tmp/
+*.FCBak
