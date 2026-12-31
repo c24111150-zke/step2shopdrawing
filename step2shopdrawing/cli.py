@@ -8,6 +8,7 @@
   python -m step2shopdrawing release 圖號 …            檢查、待確認、審查全部過關才把檔案複製到「送加工」
   python -m step2shopdrawing selftest 圖號             故意把圖弄壞，確認檢查抓得到
   python -m step2shopdrawing doctor                    看電腦缺什麼
+  python -m step2shopdrawing stats [資料夾]            統計標準題目的耗時和 token（stats new 資料夾 建題目）
 
 選項：--out 資料夾（預設 ./out）、--to 送加工的資料夾（預設 ./送加工）、--jobs 同時做幾件、--plan-only 只排版看預覽。
 結果：0 通過或待確認，1 失敗，2 用法或環境不對。"""
@@ -92,7 +93,9 @@ def make(cfgs, out, jobs, plan_only=False, check_only=False):
     if J: print('出圖…', flush=True); render(J, work, jobs)
     r = check.finish(cfgs, out, work); print(f'{time.time()-t0:.0f} 秒，輸出在 {out}'); return r
 def main(argv=None):
-    A = list(sys.argv[1:] if argv is None else argv); cmd = A.pop(0) if A and A[0] in ('make', 'check', 'init', 'review', 'release', 'selftest', 'doctor') else 'make'
+    A = list(sys.argv[1:] if argv is None else argv)
+    if A[:1] == ['stats']: import stats; return stats.main(A[1:])
+    cmd = A.pop(0) if A and A[0] in ('make', 'check', 'init', 'review', 'release', 'selftest', 'doctor') else 'make'
     a = argparse.ArgumentParser(prog='step2shopdrawing', description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter, usage=argparse.SUPPRESS); a.add_argument('items', nargs='*', help=argparse.SUPPRESS)
     for f, k in (('--out', dict(default='out')), ('--jobs', dict(type=int, default=2)), ('--plan-only', dict(action='store_true')), ('--save', {}), ('--status', dict(action='store_true')), ('--full', dict(action='store_true')), ('--anyway', dict(action='store_true')), ('--to', dict(default='送加工'))): a.add_argument(f, help=argparse.SUPPRESS, **k)
     o = a.parse_args(A); out = os.path.abspath(o.out).replace('\\', '/')

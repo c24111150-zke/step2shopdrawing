@@ -1,0 +1,25 @@
+name: 測試數據／Benchmark result
+description: 回報標準題目的耗時和 token 用量。Report time and token usage for a standard part.
+title: "[stats] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        這份回報是公開的。送出前請打開 `stats_CMP-0x.json` 看過內容；標題不要寫姓名、學校或公司。產生方式見[測試數據](https://github.com/c24111150-zke/step2shopdrawing/blob/main/docs/測試數據.md)。
+
+        This report is public. Open `stats_CMP-0x.json` and read it before you submit, and keep names, schools and companies out of the title. See [Benchmark results](https://github.com/c24111150-zke/step2shopdrawing/blob/main/docs/en/benchmark.md) for how to create the file.
+  - type: textarea
+    id: data
+    attributes:
+      label: stats JSON
+      description: 貼上整個檔案的內容，一次一個檔案。Paste the whole file, one file per report.
+      render: json
+    validations:
+      required: true
+  - type: checkboxes
+    id: read
+    attributes:
+      label: 確認／Confirmation
+      options:
+        - label: 我看過內容，同意公開。I have read the content and agree to make it public.
+          required: true

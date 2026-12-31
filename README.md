@@ -154,8 +154,8 @@ Measured with an AI agent running hybrid drafting, from reading the requirements
 
 | Part | Time | Total tokens | Uncached input | Cache write | Cache read | Output |
 |---|---|---|---|---|---|---|
-| Flat plate 80×50×5, 5 holes | 5.9 min | 4.01 M | 108 | 0.282 M | 3.704 M | 0.022 M |
-| U-shaped sheet metal part 160×80, holes in three faces | 11.7 min | 7.19 M | 152 | 0.415 M | 6.725 M | 0.049 M |
+| CMP-01: Flat plate 80×50×5, 5 holes | 5.9 min | 4.01 M | 108 | 0.282 M | 3.704 M | 0.022 M |
+| CMP-02: U-shaped sheet metal part 160×80, holes in three faces | 11.7 min | 7.19 M | 152 | 0.415 M | 6.725 M | 0.049 M |
 
 Tokens used by each step:
 
@@ -167,7 +167,7 @@ Tokens used by each step:
 - Conditions: 2026-12-30, version 1.2.0, Windows, Claude Code, model Claude Opus 5.6. Each part was measured once. Both passed the review the first time.
 - More than 92% of the tokens are cache reads, which usually cost less than regular input. To estimate the cost, apply the four prices separately.
 - Usage depends on the model, the complexity of the part and the number of revisions. Other models and Codex have not been measured.
-- The tool itself does not call an AI and does not record tokens. The figures were compiled from the Claude Code conversation logs.
+- The tool itself does not call an AI. The figures were compiled from the Claude Code conversation logs; the time and total tokens can be measured again with the `stats` command. Figures from other computers and models can be reported; see [Benchmark results](docs/en/benchmark.md).
 
 In the fully automatic method, drafting and checking use no tokens. The five examples take 51 seconds in total (Windows, `--jobs 2`). Tokens are used only when an AI fills in the configuration files or performs the review.
 
@@ -179,6 +179,7 @@ In the fully automatic method, drafting and checking use no tokens. The five exa
 - [Review and release](docs/en/review-and-release.md): steps before sending a part for fabrication
 - [Methods and lessons learned](docs/en/methods-and-lessons.md): design principles and known problems
 - [Development guide](docs/en/development.md): program architecture, tests and open work
+- [Benchmark results](docs/en/benchmark.md): how to measure and report time and token usage
 
 ## Use in Claude Code
 

@@ -11,7 +11,8 @@ Modules import each other by short name (`import cfg`), because `plan.py`, `prep
 
 ### `step2shopdrawing/` (fully automatic version and shared parts)
 
-- `cli.py`: command entry point (drawing generation, `check`, `init`, `review`, `release`, `selftest`, `doctor`).
+- `cli.py`: command entry point (drawing generation, `check`, `init`, `review`, `release`, `selftest`, `doctor`, `stats`).
+- `stats.py`, `benchmark/`: collect time and token usage. The output fields are limited by `FIELDS`; before adding a field, confirm that it carries no private content. `.github/stats.py` collects the reports.
 - `cfg.py`: reads the part and project configuration files. Values written on the drawing must have a source; those not filled in are listed as open items.
 - `env.py`: locates FreeCAD and the font.
 - `geom.py`: determines the part type and features from the geometry. `geom_pts.py`: takes points along line segments and arcs.
@@ -76,6 +77,7 @@ python tests/dxf.py             # no overlap in the sheet metal DXF of the fully
 python tests/tol.py             # tolerance checks
 python tests/text.py            # comparison of text on the drawing
 python tests/docs.py            # links and wording in the documentation
+python tests/stats.py           # time and token calculation, no private content in the output file
 python tests/run.py             # full process: supported parts produce drawings, unsupported parts stop
 python tests/fuzz.py 7 16       # random parts, seed 7, 16 parts in total
 ```

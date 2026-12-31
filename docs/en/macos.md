@@ -52,6 +52,8 @@ Start Codex in a terminal with the virtual environment activated, enter `$ai-dra
 
 The batch command asks for trial reading, drafting and review to be handed to different agents. Codex has no `shop-drafter` agent. Give the printed prompt to a new subagent, or paste it into a new conversation and run it there. The conversation that made a drawing must not review its own drawing.
 
+To measure time and token usage, see [Benchmark results](benchmark.md).
+
 ## Differences from Windows
 
 - The fonts differ, so text widths differ slightly. The same script may produce different layouts on the two systems; check each separately.

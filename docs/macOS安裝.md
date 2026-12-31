@@ -50,6 +50,8 @@ cp -R skills/ai-drafting skills/step2shopdrawing ~/.agents/skills/
 
 批次指令會要求將試讀、製圖和審查交給不同的代理。Codex 沒有 `shop-drafter` 代理，可將印出的提示詞交給新的子代理，或貼到新的對話執行。製圖的對話不能審查自己的圖。
 
+耗時和 token 用量的測量方式見[測試數據](測試數據.md)。
+
 ## 與 Windows 的差異
 
 - 字型不同，文字寬度略有差異。同一份腳本在兩個系統上的版面可能不同，須分別檢查。

@@ -13,7 +13,7 @@ jobs:
         include:
           - { tag: "26.3", file: "FreeCAD_26.3-Windows-x86_64.7z" }
           - { tag: "1.1.3", file: "FreeCAD_1.1.3-Windows-x86_64-py311.7z" }
-          - { part: examples, cmd: "python tests/docs.py; if ($LASTEXITCODE) { exit 1 }; python tests/tol.py; if ($LASTEXITCODE) { exit 1 }; python tests/text.py; if ($LASTEXITCODE) { exit 1 }; python tests/run.py" }
+          - { part: examples, cmd: "python tests/docs.py; if ($LASTEXITCODE) { exit 1 }; python tests/tol.py; if ($LASTEXITCODE) { exit 1 }; python tests/text.py; if ($LASTEXITCODE) { exit 1 }; python tests/stats.py; if ($LASTEXITCODE) { exit 1 }; python tests/run.py" }
           - { part: drafting, cmd: "python tests/dxf.py; if ($LASTEXITCODE) { exit 1 }; python tests/holes.py; if ($LASTEXITCODE) { exit 1 }; python tests/keydims.py; if ($LASTEXITCODE) { exit 1 }; python tests/tube.py; if ($LASTEXITCODE) { exit 1 }; python tests/review.py; if ($LASTEXITCODE) { exit 1 }; python tests/notes.py; if ($LASTEXITCODE) { exit 1 }; python tests/batch.py; if ($LASTEXITCODE) { exit 1 }; python tests/drafting.py" }
           - { part: fuzz-7, cmd: "python tests/fuzz.py 7 16" }
           - { part: fuzz-new, cmd: "python tests/fuzz.py ${{ github.run_number }}0 16" }
@@ -44,7 +44,7 @@ jobs:
       matrix:
         include:
           # 只開四台：Mac 機器少，開太多會有幾台排不到，沒跑就被取消
-          - { part: examples, tests: "docs tol text run dxf holes keydims tube" }
+          - { part: examples, tests: "docs tol text stats run dxf holes keydims tube" }
           - { part: drafting, tests: "drafting review notes batch" }
           - { part: fuzz-7, tests: "fuzz", seed: "7" }
           - { part: fuzz-new, tests: "fuzz", seed: "${{ github.run_number }}0" }
