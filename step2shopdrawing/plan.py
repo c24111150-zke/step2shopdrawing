@@ -225,7 +225,7 @@ def tag_at(b, x, y, r, t, h=TH, extra=()):
             if nb and best and best[0] < 1000: continue
             if best and nb*1000+ns*50+d*2 >= best[0]: continue
             if d > 1.4: nb += b.p.seg_hits_boxes((x+ux*r, y+uy*r), (cx-ux*w*.7, cy-uy*h*.7))
-            c = nb*1000+ns*50+d*2+(1e6 if out else 0)+(30 if any(abs(cy-q) < h*.6 and abs(cx-p) < (w+z)/2+h*.8 for p, q, z in T) else 0)
+            c = nb*1000+ns*50+d*2+(1e6 if out else 0)+(30 if any(abs(cy-q) < h*.9 and abs(cx-p) < (w+z)/2+h*.8 for p, q, z in T) else 0)
             if best is None or c < best[0]: best = (c, cx, cy, ux, uy, d)
             if c < d*2+1: break
         if best and best[0] < 50: break
