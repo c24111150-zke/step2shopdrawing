@@ -1,7 +1,7 @@
 """plan.json → TechDraw 圖（FCStd＋PDF）。由 cli.py 用 FreeCAD 背景（offscreen）啟動，一次可跑很多件。"""
 import sys, os, time, math, json, traceback
 HERE = os.environ['PIPE_HERE']; JOBS = json.load(open(os.environ['PIPE_JOBS'], encoding='utf-8')); sys.path.insert(0, HERE)
-import FreeCAD as App, Part, TechDraw, TechDrawGui, template, env
+import FreeCAD as App, Part, TechDraw, TechDrawGui, template, env, unit
 from PySide import QtCore, QtGui, QtWidgets
 V = App.Vector; FONT = template.FONT
 for f in (env.FONT, env.FONT.replace('msjh.ttc', 'msjhbd.ttc')): QtGui.QFontDatabase.addApplicationFont(f)
@@ -31,7 +31,7 @@ def ref(doc, v, x, y, tol=.02):
         if k: v.makeCosmeticVertex(V(x, y*k, 0)); doc.recompute()
     raise RuntimeError(f'{v.Name} 找不到點 {x:.3f},{y:.3f}（最近差 {d:.3f}）')
 def run(plan, out):
-    R = json.load(open(plan, encoding='utf-8')); no = R['no']; W, H = R['sheet']['W'], R['sheet']['H']; os.makedirs(out, exist_ok=True); svg = f'{out}/{no}_sheet.svg'
+    R = json.load(open(plan, encoding='utf-8')); no = R['no']; W, H = R['sheet']['W'], R['sheet']['H']; os.makedirs(out, exist_ok=True); svg = f'{out}/{no}_sheet.svg'; unit.use(R.get('unit'))
     template.build(svg, R['sheet']['name'], W, H, R['title'], R['prim'])
     if int(App.Version()[0]) >= 26 or os.environ.get('STEP2SHOPDRAWING_WHOLE_PX'): template.whole_px(svg)
     doc = App.newDocument(no.replace('-', '_'), hidden=True); pg = doc.addObject('TechDraw::DrawPage', 'Page'); tp = doc.addObject('TechDraw::DrawSVGTemplate', 'Template'); tp.Template = svg; pg.Template = tp; pg.ProjectionType = 'Third angle'; VW = {}; src = {}
@@ -48,8 +48,9 @@ def run(plan, out):
             if len(P) == 2 and isinstance(e.Curve, (Part.Line, Part.LineSegment)) and any(all(abs(a[k]-c) < .01 for a in P) for k, c in q['cuts']): v.formatGeometricEdge(i, 1, .18, (0., 0., 0., 0.), False)
     for i, d in enumerate(R['dims']):
         v, q = VW[d['view']]; c = q['ctr']; r = [ref(doc, v, p[0]-c[0], p[1]-c[1]) for p in (d['p1'], d['p2'])]; o = doc.addObject('TechDraw::DrawViewDimension', f'Dim{i+1}'); o.Type = d['type']; o.References2D = [(v, x) for x in r]; pg.addView(o); n = len(d['text'].strip('()').partition('.')[2]); f = f'%.{n}f'; o.FormatSpec = f'({f})' if d['ref'] else f; o.Arbitrary = False
-        if d['tol'] and env.ONE_LINE: o.FormatSpec += f' {d["tol"][1]}'
-        elif d['tol']: o.EqualTolerance = False; o.OverTolerance = d['tol'][2]; o.UnderTolerance = d['tol'][3]; o.FormatSpecOverTolerance = '%+.1f'; o.FormatSpecUnderTolerance = '%+.1f'
+        # 上下偏差的字由 plan.py 排在疊圖裡：FreeCAD 自己排，0.05 mm 會印成 50（µm），兩行也會疊在一起
+        if d['tol'] and len(d['tol'][4]) == 1: o.FormatSpec = f'{f} {d["tol"][4][0]}'
+        if unit.cur.mm != 1: o.FormatSpec = d['text']+(f' {d["tol"][4][0]}' if d['tol'] and len(d['tol'][4]) == 1 else ''); o.Arbitrary = True      # FreeCAD 只會印毫米；字照排版的，量到的值另外比對
         vo = o.ViewObject; vo.Font = FONT; vo.Fontsize = 3.5; vo.Arrowsize = 2.5; vo.LineWidth = .18; doc.recompute(); o.X = d['pos'][0]-q['page'][0]; o.Y = q['page'][1]-d['pos'][1]; meas.append((o, d))
     N = [q for q in R['prim'] if q['k'] == 'text' and q['tag'] == 'note']
     if N:

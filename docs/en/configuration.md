@@ -78,6 +78,7 @@ Every section except `待確認` (open item) requires `出處` (source).
 |---|---|
 | `["表面處理"]` (surface finish), `["孔位公差"]` (hole position tolerance) | `值` (value). When the hole position tolerance is not given, it is automatically listed as an open item that blocks fabrication |
 | `["折彎角公差"]` (bend angle tolerance), `["折彎內R"]` (inside bend radius) | For sheet metal parts; fill in `值`. The bend angle tolerance is written into the notes. The inside radius is written as `2` or `R2` and must match the model. Each one that is not given is listed as an open item that blocks fabrication |
+| `"尺寸單位"` (dimension unit) | `"mm"` (default) or `"英吋"` (inch). Written before the first section; it can also be written in the project configuration file. Inches require the add-on `step2shopdrawing-inch` and are supported only by the fully automatic method; lengths and tolerances in the configuration file are then also in inches, except in the cross-section JSON file of profiles. For installation, see [Inch units](#inch-units) |
 | `[["關鍵尺寸"]]` (key dimension) | Verifies dimensions of the STEP file; see [Key dimensions](#key-dimensions) |
 | `["板厚公差"]` (sheet thickness tolerance), `["缺口位置公差"]` (notch position tolerance) | `值`, for example `±0.1`. Written into the notes and included in the [tolerance checks](tolerance-checks.md) |
 | `"加工法"` (process), `[["配合"]]` (fit), `["加工能力"]` (process capability) | See [Tolerance checks](tolerance-checks.md) |
@@ -89,6 +90,18 @@ Every section except `待確認` (open item) requires `出處` (source).
 | `["檢查"]` (checks) | Written in the project configuration file. `外掛` (plug-in) is a `.py` file with custom checks. It must provide `check(R, C, d)`, which returns two lists, `不通過` (not passed) and `略過` (skipped) |
 
 When the STEP file contains several solid bodies, the program determines the part type from only one of them, and `改形` cannot be used.
+
+### Inch units
+
+Inch drawings are provided by the add-on `step2shopdrawing-inch` and are supported only by the fully automatic method. Install the main program first, then the add-on:
+
+```powershell
+python -m pip install git+https://github.com/c24111150-zke/step2shopdrawing
+python -m pip install "git+https://github.com/c24111150-zke/step2shopdrawing#subdirectory=step2shopdrawing-inch"
+python -m step2shopdrawing doctor
+```
+
+The notation on the drawing, the checks and the limitations are described in the [add-on documentation](../../step2shopdrawing-inch/README.md).
 
 ### Profiles
 

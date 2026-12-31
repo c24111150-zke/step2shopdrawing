@@ -5,8 +5,6 @@ MAC = sys.platform == 'darwin'
 if MAC and not os.environ.get('STEP2SHOPDRAWING_FONT'):
     FONT = '/System/Library/Fonts/STHeiti Medium.ttc'
 
-ONE_LINE = MAC      # 上下偏差寫成一行。FreeCAD 只留上偏差的字高當行距，黑體-繁沒有餘裕，兩行會疊在一起
-
 def engine():
     return 'python' if MAC else 'python.exe'
 
@@ -47,4 +45,5 @@ def doctor():
     import importlib.util as u; f = freecad(); r = [('作業系統', MAC or os.name == 'nt', sys.platform), ('Python 3.12 以上', sys.version_info >= (3, 12), sys.version.split()[0]),
         ('FreeCAD', bool(f), f or ('指定 STEP2SHOPDRAWING_FREECAD_APP 為 FreeCAD.app 完整路徑' if MAC else '找不到。執行 winget install FreeCAD.FreeCAD，或把環境變數 STEP2SHOPDRAWING_FREECAD 設成它的資料夾')), ('圖面字型', os.path.exists(FONT), FONT)]
     if f: t = templates()+'A3_Landscape_ISO5457_advanced.svg'; r.append(('圖框樣板', os.path.exists(t), t))
+    import unit; r += [('單位擴充包（選用）', True, f'{k}：{unit.find(k) or "沒有安裝，只能出毫米的圖"}') for k in unit.PACK]
     return r+[(m, bool(u.find_spec(m)), '已安裝' if u.find_spec(m) else '重新安裝 step2shopdrawing') for m in ('ezdxf', 'pymupdf', 'numpy', 'PIL')]

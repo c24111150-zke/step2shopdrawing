@@ -4,7 +4,7 @@ sys.stdout.reconfigure(encoding="utf-8"); R = os.path.dirname(os.path.dirname(os
 WORDS = r"踩過|踩坑|的坑|看懂|弄壞|打架|抓得到|抓什麼|自己比自己|說得出|該省|歡迎接手|本來就|其實|明顯|等於沒|一次問完|分不清|看不懂|認得|值得注意|不僅|不只是|先講結論|先看這|長這樣|走過的路|怎麼用|怎麼做|誰排版|從哪裡看|為什麼|它"
 slug = lambda h: re.sub(r"[^\w\- ]", "", h.strip().lower()).replace(" ", "-")
 strip = lambda t: re.sub(r"```.*?```", lambda m: "\n"*m[0].count("\n"), t, flags=re.S)
-EN = {"README.zh-TW": "README", "docs/macOS安裝": "docs/en/macos", "docs/設定檔": "docs/en/configuration", "docs/公差檢查": "docs/en/tolerance-checks", "docs/審查與放行": "docs/en/review-and-release", "docs/方法與經驗": "docs/en/methods-and-lessons", "docs/改進指南": "docs/en/development", "docs/測試數據": "docs/en/benchmark"}
+EN = {"README.zh-TW": "README", "docs/macOS安裝": "docs/en/macos", "docs/設定檔": "docs/en/configuration", "docs/公差檢查": "docs/en/tolerance-checks", "docs/審查與放行": "docs/en/review-and-release", "docs/方法與經驗": "docs/en/methods-and-lessons", "docs/改進指南": "docs/en/development", "docs/測試數據": "docs/en/benchmark", "step2shopdrawing-inch/README.zh-TW": "step2shopdrawing-inch/README"}
 def same(a, b):
     """改了一種語言、忘了另一種，就找得出來"""
     head = lambda t: [len(m) for m in re.findall(r"^(#+) ", strip(t), re.M)]; row = lambda t: len(re.findall(r"^\|", t, re.M)); step = lambda t: len(re.findall(r"^\d+\. ", t, re.M)); code = lambda t: t.count("```")
@@ -25,7 +25,7 @@ def look(path, text=None):
     return bad
 fail = 0
 read = lambda n: open(f"{R}/{n}.md", encoding="utf-8").read()
-for p in [R+"/README.md", R+"/README.zh-TW.md"]+sorted(glob.glob(R+"/docs/*.md")+glob.glob(R+"/docs/en/*.md")):
+for p in [R+"/README.md", R+"/README.zh-TW.md"]+sorted(glob.glob(R+"/docs/*.md")+glob.glob(R+"/docs/en/*.md")+glob.glob(R+"/step2shopdrawing-inch/*.md")):
     b = look(p); fail += len(b); print("✗" if b else "✓", os.path.relpath(p, R)); [print("  ", x) for x in b]
 for a, b in EN.items(): x = same(read(a), read(b)); fail += len(x); print("✗" if x else "✓", a, "和英文版一致"); [print("  ", q) for q in x]
 new = [f for f in glob.glob(R+"/docs/*.md") if "docs/"+os.path.basename(f)[:-3] not in EN]; fail += len(new); [print("✗ 沒有英文版", f) for f in new]

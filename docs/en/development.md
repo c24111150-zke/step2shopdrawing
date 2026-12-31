@@ -17,6 +17,7 @@ Modules import each other by short name (`import cfg`), because `plan.py`, `prep
 - `env.py`: locates FreeCAD and the font.
 - `geom.py`: determines the part type and features from the geometry. `geom_pts.py`: takes points along line segments and arcs.
 - `plan.py`: automatic layout; decides the views, scale, and positions of dimensions and notes.
+- `unit.py`: the unit on the drawing. The program calculates in mm internally; writing dimensions, reading them back, sheets, scales and the drawing frame are obtained through this module. mm is built in; other units are provided by an add-on through `make(Metric)`. When the interface of `Metric` changes, increase `API` by 1.
 - `page.py`: lines, text, arrows and free space on the sheet. `template.py`: ISO frame and title block.
 - `render_fc.py`: background rendering with FreeCAD TechDraw.
 - `check.py`: checks after drawing generation, rebuilding from the drawing, DXF, sources and open items files.
@@ -73,6 +74,10 @@ python tests/notes.py           # conditions for reusing and re-reading trial-re
 python tests/tube.py            # profiles: missing specification or wall thickness dimension
 python tests/keydims.py         # key dimensions, tolerances of sheet thickness and notch position, message for turned parts
 python tests/holes.py           # features that do not go through, tapping reminder, and no false positives on normal parts
+python tests/disc.py            # round plates: outer diameter, bolt circle and hole positions are all dimensioned; shafts and stepped round parts still stop
+python tests/tolprint.py        # tolerances printed on the drawing are written as configured
+$env:STEP2SHOPDRAWING_REPO = (Get-Location).Path   # set in the repository root; not needed when the main program is installed
+python step2shopdrawing-inch/tests/inch.py          # inch add-on
 python tests/dxf.py             # no overlap in the sheet metal DXF of the fully automatic version
 python tests/tol.py             # tolerance checks
 python tests/text.py            # comparison of text on the drawing
@@ -80,6 +85,7 @@ python tests/docs.py            # links and wording in the documentation
 python tests/stats.py           # time and token calculation, no private content in the output file
 python tests/run.py             # full process: supported parts produce drawings, unsupported parts stop
 python tests/fuzz.py 7 16       # random parts, seed 7, 16 parts in total
+python tests/fuzz.py 7 16 英吋  # the same, dimensioned in inches (英吋); requires the inch add-on
 ```
 
 - After changing the program, run `fuzz.py` with a seed that has not been used before.
@@ -88,7 +94,10 @@ python tests/fuzz.py 7 16       # random parts, seed 7, 16 parts in total
 
 ## Open work
 
-- Turned parts.
+- Turned parts. A round plate of uniform thickness whose diameter is at least 4 times the thickness (`geom.THIN`) is drawn as a flat plate; other parts with a cylindrical outline stop.
+- Inch dimensioning in hybrid drafting. Only the fully automatic method supports it now.
+- Hybrid drafting of round plates (commands to dimension the outer diameter and bolt circle).
+- `[[特別公差]]` (special tolerance) for holes on a bolt circle. Currently, when a part has `[[特別公差]]`, the hole positions are dimensioned as coordinates.
 - Countersinks, counterbores and holes that do not go through. They are currently blocked by `geom.uncut`; supporting them requires changing that function and adding annotation and verification.
 - Inclined plates (plates not at right angles to the main face).
 - Profiles with holes in two directions.

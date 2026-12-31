@@ -1,5 +1,5 @@
 """讀零件設定檔和專案設定檔（TOML）。寫上圖的值都要有出處；沒填的留白，列入待確認，不會自己編。"""
-import tomllib, os, re, datetime, hashlib
+import tomllib, os, re, datetime, hashlib, unit
 PROJECT = 'step2shopdrawing.toml'
 def project(d):
     """從 d 往上找專案設定檔；回傳 (專案資料夾, 內容)"""
@@ -28,7 +28,7 @@ def lines(c, notes=False):
     return '\n'.join(sorted(o))
 def basis(c):
     """圖的依據和雜湊值：出圖時記下，放行前再比一次。專案設定檔、零件旁邊的需求檔、斷面檔比整份；出處引用的檔可能好幾件共用，只比引用到的那幾行。公差檢查的規則改過，照舊規則判過的圖也要重出"""
-    d, x = c['_path'].rsplit('/', 1)[0], (c.get('型材') or {}).get('斷面'); P = {PROJECT: f'{c["_root"]}/{PROJECT}', '需求.md': d+'/需求.md', '需求.txt': d+'/需求.txt', **({x: f'{d}/{x}'} if x else {}), '公差檢查的規則': os.path.dirname(os.path.abspath(__file__))+'/tol.py'}
+    d, x = c['_path'].rsplit('/', 1)[0], (c.get('型材') or {}).get('斷面'); P = {PROJECT: f'{c["_root"]}/{PROJECT}', '需求.md': d+'/需求.md', '需求.txt': d+'/需求.txt', **({x: f'{d}/{x}'} if x else {}), '公差檢查的規則': os.path.dirname(os.path.abspath(__file__))+'/tol.py', **({'單位擴充包': unit.find(c['_unit'])} if c.get('_unit', 'mm') != 'mm' and unit.find(c['_unit']) else {})}
     return {**{k: hashlib.sha256(open(p, 'rb').read()).hexdigest() for k, p in P.items() if os.path.isfile(p)}, '出處引用的原文': hashlib.sha256(lines(c, True).encode()).hexdigest()}
 METAL = re.compile('鋁|鋼|鐵|銅'); VALUES = ('件數', '材料', '一般公差'); TITLE = {'圖名': 'title', '件數': 'supplementary_title_1', '材料': 'part_material', '一般公差': 'general_tolerances', '日期': 'date_of_issue', '繪圖': 'creator', '單位': 'legal_owner_2'}
 TEACH = (('教廠商怎麼做', '裝夾|退火|降溫|先(?:切|鑽|銑|折|裁)|再(?:切|鑽|銑|折|裁|量)|(?:切割|鑽孔|折彎|加工)後再|刀具|對位|另外加工|雷射切|雷切|水刀|銑床|鋸切|鉸孔|刮刀|銼刀|砂紙|卡尺|三次元|投影機|塞規|用[^，。；]{1,8}量|板金廠|廠商決定'),
@@ -58,13 +58,17 @@ def load(path):
     for t, why in [(q.get('文', ''), q.get('必要')) for q in c.get('註記', [])]+[(val('孔位公差'), c.get('孔位公差', {}).get('必要') if isinstance(c.get('孔位公差'), dict) else None)]:
         if (m := teach(t)) and not why: err.append(f'註記「{t}」{m[0]}（{m[1]}），刪掉或改寫。註記只寫圖上看不出來、廠商不知道就會做錯的事；真的非寫不可，加 "必要" = "原因"')
     if '型材' in c and not c['型材'].get('出處'): err.append('「型材」沒有寫出處')
+    c['_ability'] = prj.get('加工能力', {}); K_ = [unit.key(q) for q in (c.get('尺寸單位') or prj.get('尺寸單位'), prj.get('尺寸單位'))]; c['_unit'] = K_[0] or 'mm'
+    if None in K_: err.append(f'「尺寸單位」不認得「{c.get("尺寸單位") or prj.get("尺寸單位")}」，只能寫 {"、".join(unit.NAMES)}')
+    else:
+        try: unit.tidy(c, K_[1])
+        except Exception as e: err.append(str(e) if isinstance(e, ValueError) else f'單位擴充包載入失敗：{e!r}')
     c['_stock'] = bool(c.get('型材')) and c['型材'].get('市售') is not False      # 買現成的：外形和壁厚加括號，不套一般公差
     for q in [x for v in c.values() for x in (v if isinstance(v, list) else [v]) if isinstance(x, dict) and x.get('出處')]: cite(q['出處'], err, root)
     for k in ('缺口位置公差', '板厚公差'):
         if k in c: c.setdefault('註記', []).append({'文': f'{k} {val(k)}', '關鍵': k, '出處': c[k].get('出處', '')})
     if '折彎角公差' in c: c.setdefault('註記', []).append({'文': f'折彎角公差 {val("折彎角公差")}', '關鍵': '折彎角公差', '出處': c['折彎角公差'].get('出處', '')})
     if c.get('表面處理', {}).get('尺寸') in ('處理前', '處理後'): c.setdefault('註記', []).append({'文': f'圖上的尺寸和公差是表面{c["表面處理"]["尺寸"]}的尺寸', '關鍵': '表面處理', '出處': c['表面處理'].get('出處', '')})
-    c['_ability'] = prj.get('加工能力', {})
     for q in [q for m in c['_ability'].values() if isinstance(m, dict) for q in m.values() if isinstance(q, dict) and q.get('出處')]: cite(q['出處'], err, root)
     t = prj.get('標題欄', {}); own = t.get('單位', ''); own = [own] if isinstance(own, str) else list(own); own = (own+['', '', ''])[:3]
     for k, v in [(k, val(k)) for k in ('圖名', *VALUES, '日期')]+[('繪圖', t.get('繪圖')), ('單位', own[0])]:
@@ -95,6 +99,7 @@ NEW = '''# {no} 的設定檔。只填有依據的值；不知道就留空，圖�
 "版次" = "A"
 "日期" = "{day}"
 step = "{step}"
+# "尺寸單位" = "英吋"        # 不寫就是 mm。寫英吋要先裝英制擴充包，這個檔案裡的長度和公差也都改寫英吋
 # "加工法" = ""        # 專案設定檔 [加工能力] 裡的名字，例如 "雷射切割"；兩種以上寫成 ["雷射切割", "折床"]
 
 ["件數"]
@@ -138,8 +143,10 @@ PRJ = '''# 這個資料夾底下所有零件共用的設定
 "狀態" = "審核中"
 # "部門" = ""
 
+# "尺寸單位" = "英吋"        # 選用。整個專案都用英吋時寫在這裡，要先裝英制擴充包。要寫在第一個 [ 段落之前
+
 # 廠商做得到的誤差，每種加工法一段。沒有問過廠商的值，"來源" 寫 "推估"，圖就不會放行。
-# 可以寫的項目：孔徑、孔位、外形、板厚、折彎角（單位 mm，折彎角是度）
+# 可以寫的項目：孔徑、孔位、外形、板厚、折彎角（單位 mm，專案的尺寸單位寫英吋時是英吋；折彎角是度）
 # ["加工能力"."雷射切割"."孔徑"]
 # "正負" = ""         # 大於 0 的數字，不加引號
 # "來源" = "廠商"

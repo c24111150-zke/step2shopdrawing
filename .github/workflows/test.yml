@@ -9,12 +9,14 @@ jobs:
       fail-fast: false
       matrix:
         tag: ["26.3", "1.1.3"]
-        part: [examples, drafting, fuzz-7, fuzz-new]
+        part: [examples, drafting, inch, fuzz-7, fuzz-new]
         include:
           - { tag: "26.3", file: "FreeCAD_26.3-Windows-x86_64.7z" }
           - { tag: "1.1.3", file: "FreeCAD_1.1.3-Windows-x86_64-py311.7z" }
           - { part: examples, cmd: "python tests/docs.py; if ($LASTEXITCODE) { exit 1 }; python tests/tol.py; if ($LASTEXITCODE) { exit 1 }; python tests/text.py; if ($LASTEXITCODE) { exit 1 }; python tests/stats.py; if ($LASTEXITCODE) { exit 1 }; python tests/run.py" }
           - { part: drafting, cmd: "python tests/dxf.py; if ($LASTEXITCODE) { exit 1 }; python tests/holes.py; if ($LASTEXITCODE) { exit 1 }; python tests/keydims.py; if ($LASTEXITCODE) { exit 1 }; python tests/tube.py; if ($LASTEXITCODE) { exit 1 }; python tests/review.py; if ($LASTEXITCODE) { exit 1 }; python tests/notes.py; if ($LASTEXITCODE) { exit 1 }; python tests/batch.py; if ($LASTEXITCODE) { exit 1 }; python tests/drafting.py" }
+          # 英制擴充包：先測沒有安裝時會停下，再真的安裝起來畫圖
+          - { part: inch, cmd: "python tests/disc.py; if ($LASTEXITCODE) { exit 1 }; python tests/tolprint.py; if ($LASTEXITCODE) { exit 1 }; $env:STEP2SHOPDRAWING_REPO = $PWD; python step2shopdrawing-inch/tests/inch.py; if ($LASTEXITCODE) { exit 1 }; pip install ./step2shopdrawing-inch; step2shopdrawing doctor; if ($LASTEXITCODE) { exit 1 }; python tests/fuzz.py 7 16 英吋" }
           - { part: fuzz-7, cmd: "python tests/fuzz.py 7 16" }
           - { part: fuzz-new, cmd: "python tests/fuzz.py ${{ github.run_number }}0 16" }
     name: FreeCAD ${{ matrix.tag }} ${{ matrix.part }}
@@ -46,7 +48,7 @@ jobs:
           # 只開四台：Mac 機器少，開太多會有幾台排不到，沒跑就被取消
           - { part: examples, tests: "docs tol text stats run dxf holes keydims tube" }
           - { part: drafting, tests: "drafting review notes batch" }
-          - { part: fuzz-7, tests: "fuzz", seed: "7" }
+          - { part: fuzz-7, tests: "fuzz disc tolprint inch fuzz-inch", seed: "7" }
           - { part: fuzz-new, tests: "fuzz", seed: "${{ github.run_number }}0" }
     name: macOS FreeCAD 26.3 ${{ matrix.part }}
     steps:
@@ -67,7 +69,12 @@ jobs:
           bad=0
           for t in ${{ matrix.tests }}; do
             echo "== $t"
-            if [ "$t" = fuzz ]; then python tests/fuzz.py ${{ matrix.seed }} 16 || bad=1; else python "tests/$t.py" || bad=1; fi
+            case $t in
+              fuzz) python tests/fuzz.py ${{ matrix.seed }} 16 ;;
+              inch) STEP2SHOPDRAWING_REPO="$PWD" python step2shopdrawing-inch/tests/inch.py ;;
+              fuzz-inch) pip install -q ./step2shopdrawing-inch && step2shopdrawing doctor && python tests/fuzz.py ${{ matrix.seed }} 16 英吋 ;;
+              *) python "tests/$t.py" ;;
+            esac || bad=1
           done
           exit $bad
       - uses: actions/upload-artifact@v5

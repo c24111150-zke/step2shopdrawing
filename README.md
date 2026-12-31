@@ -22,8 +22,9 @@ In both methods the program measures the dimensions from the STEP file, and both
 
 ## Scope
 
-- Parts: flat plates, sheet metal with right-angle bends, cut-to-length profiles with holes
+- Parts: flat plates, sheet metal with right-angle bends, cut-to-length profiles with holes, and round plates (fully automatic mode only)
 - Sheets: A3 to A0, scales 5:1 to 1:10, third-angle projection
+- Units: mm. Fully automatic mode can also dimension in decimal inches with an optional add-on, see [Inch units](docs/en/configuration.md#inch-units)
 - Environment: Windows or macOS (Apple Silicon), Python 3.12 or later, FreeCAD
 - Language: command messages, configuration keys and text on the drawings are in Traditional Chinese
 

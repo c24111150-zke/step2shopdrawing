@@ -55,6 +55,7 @@ def prepare(toml, views):
     for p in (toml, os.path.dirname(toml)+"/step2shopdrawing.toml"):
         if os.path.exists(p) and open(p, "rb").read(3) == b"\xef\xbb\xbf": raise Bad(f"{os.path.basename(p)} 開頭有 BOM，讀不了。存成沒有 BOM 的 UTF-8")
     key = hashlib.sha256(); C = cfg.load(toml)
+    if C["_unit"] != "mm": raise Bad(f"尺寸單位「{C['_unit']}」只有全自動支援：python -m step2shopdrawing {os.path.basename(toml)}")
     for p in (toml, C["_step"], *([os.path.dirname(toml)+"/"+C["型材"]["斷面"]] if (C.get("型材") or {}).get("斷面") else []), HERE+"/prep_fc.py", HERE+"/project_views.py", PKG+"/plan.py", PKG+"/geom.py"): key.update(open(p, "rb").read() if os.path.exists(p) else b"")
     
     key.update(json.dumps(views, sort_keys=True).encode()); w = os.path.dirname(toml)+"/_work"; os.makedirs(w, exist_ok=True); out = f"{w}/{C['圖號']}_{key.hexdigest()[:12]}.json"

@@ -1,4 +1,4 @@
-"""隨機產生零件，整條工具跑一次。python tests/fuzz.py [種子] [件數]。輸出在 tests/_tmp/fuzz_<種子>/"""
+"""隨機產生零件，整條工具跑一次。python tests/fuzz.py [種子] [件數] [英吋]。輸出在 tests/_tmp/fuzz_<種子>/"""
 import sys, os, subprocess, random, json; H = os.path.dirname(os.path.abspath(__file__)).replace('\\', '/'); sys.path.insert(0, H+'/../step2shopdrawing'); import env; FC = env.freecad()
 if len(sys.argv) > 1 and sys.argv[1] == 'make':
     sys.path.append(FC[:-1]); import FreeCAD
@@ -38,11 +38,11 @@ if len(sys.argv) > 1 and sys.argv[1] == 'make':
             W, a, b = rd.randint(20, 90)*10, rd.choice([30, 40, 50]), rd.choice([30, 40]); s = Part.makeBox(W, a, b).cut(Part.makeBox(W+2, a-2*T, b-2*T, V(-1, T, T))); d = rd.choice([4.5, 6.6, 9]); C = [cyl(d, (x, a/2, b-T-1), (0, 0, 1), T+2) for x in rd.sample(range(15, W-10, 25), rd.randint(2, 6))]
         s = s.cut(Part.makeCompound(C)).removeSplitter(); s = s.Solids[0]; s.exportStep(f'{D}/FZ-{n:02d}{kind.upper()}.step')
     sys.exit()
-sys.stdout.reconfigure(encoding='utf-8'); seed = sys.argv[1] if len(sys.argv) > 1 else '1'; N = sys.argv[2] if len(sys.argv) > 2 else '12'; D = f'{H}/_tmp/fuzz_{seed}'; os.makedirs(D, exist_ok=True)
+sys.stdout.reconfigure(encoding='utf-8'); seed = sys.argv[1] if len(sys.argv) > 1 else '1'; N = sys.argv[2] if len(sys.argv) > 2 else '12'; IN = sys.argv[3:4] == ['英吋']; D = f'{H}/_tmp/fuzz_{seed}'+'_in'*IN; os.makedirs(D, exist_ok=True)
 subprocess.run([FC+env.engine(), H+'/fuzz.py', 'make', D, seed, N], check=True, env=env.clean()); T = []
 for f in sorted(os.listdir(D)):
     if f.endswith('.step'):
-        n = f[:-5]; src = '"出處" = "工具測試用，不是真的零件"\n'; T.append(f'{D}/{n}.toml'); open(T[-1], 'w', encoding='utf-8').write(f'"圖號" = "{n}"\n"圖名" = "測試件"\n"版次" = "A"\n"日期" = "2026-12-23"\n\n["件數"]\n"值" = 1\n{src}\n["材料"]\n"值" = "鋁"\n{src}\n["一般公差"]\n"值" = "ISO 2768:2026-m"\n{src}')
+        n = f[:-5]; src = '"出處" = "工具測試用，不是真的零件"\n'; T.append(f'{D}/{n}.toml'); open(T[-1], 'w', encoding='utf-8').write('"尺寸單位" = "英吋"\n'*IN+f'"圖號" = "{n}"\n"圖名" = "測試件"\n"版次" = "A"\n"日期" = "2026-12-23"\n\n["件數"]\n"值" = 1\n{src}\n["材料"]\n"值" = "鋁"\n{src}\n["一般公差"]\n"值" = "{".XXX ±.005" if IN else "ISO 2768:2026-m"}"\n{src}')
 subprocess.run([sys.executable, H+'/../step2shopdrawing/cli.py', *T, '--jobs', '3', '--out', D+'/out'], stdout=subprocess.DEVNULL); bad = 0
 for r in json.load(open(D+'/out/結果.json', encoding='utf-8')):
     print(r['no'], r['status']); bad += r['status'] == '失敗'

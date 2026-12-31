@@ -1,0 +1,16 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "step2shopdrawing-inch"
+version = "0.1.0"
+description = "step2shopdrawing 的英制擴充包：圖上只標十進位英吋。Decimal-inch drawings for step2shopdrawing."
+readme = "README.md"
+requires-python = ">=3.12"
+license = "MIT"
+license-files = ["LICENSE"]
+# 主程式不在 PyPI 上，寫成相依套件會裝到別人的同名套件，所以要先自己裝；版本由主程式的 unit.py 核對
+
+[tool.setuptools]
+packages = ["step2shopdrawing_inch"]

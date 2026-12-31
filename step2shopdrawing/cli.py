@@ -16,7 +16,7 @@ import sys, os, subprocess, json, time, glob, shutil, argparse
 HERE = os.path.dirname(os.path.abspath(__file__)).replace('\\', '/')
 sys.path.insert(0, HERE)
 for q in (sys.stdout, sys.stderr): q.reconfigure(encoding='utf-8')
-import env; FC = env.freecad() or ''; STEP = ('.step', '.stp')
+import env, unit; FC = env.freecad() or ''; unit.publish(); STEP = ('.step', '.stp')
 def name(c): return os.path.splitext(os.path.basename(c))[0]
 def split(L, n): return [q for q in (L[i::n] for i in range(n)) if q]
 def plan(cfgs, work, jobs):
