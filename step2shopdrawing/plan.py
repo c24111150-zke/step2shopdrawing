@@ -569,7 +569,9 @@ def callouts(ctx, blocks, cfg):
                 v = b.views[0]
                 for f in fs:
                     x, y = v.pg((f['u'], f['v'])); hw, hh = (k[1]/2*v.s,)*2 if big else (f['w']/2*v.s, f['h']/2*v.s); w = tw(L, TH)
-                    if min(hw, hh) > 6.5 and not see_behind(ctx, v, f): b.p.text(L, x+.55+w/2+.3, y-1.4, TH, 'middle', tag='tag')        # 孔夠大（右上四分之一放得下一個字），字放孔內
+                    q_ = [(x+i*(.85+w/2), y-1.4 if j < 0 else y+1.4+TH) for i, j in ((1, -1), (-1, -1), (-1, 1), (1, 1))] if min(hw, hh) > 6.5 and not see_behind(ctx, v, f) else []        # 孔夠大（四分之一放得下一個字），字放孔內；先放右上，被別的孔的尺寸線穿過就換一角
+                    q_ = next((q for q in q_ if not sum(b.p.hits((q[0]-w/2, q[1]-TH-.05, q[0]+w/2, q[1]+.15), .3, True)[:2])), None)
+                    if q_: b.p.text(L, *q_, TH, 'middle', tag='tag')
                     else: b.p.reserve((x-hw, y-hh, x+hw, y+hh)); b.q = getattr(b, 'q', []); b.q.append((L, x, y, hw, hh))
     for b in blocks:
         for L, x, y, hw, hh in getattr(b, 'q', []): ok &= tag_at(b, x, y, max(hw, hh) if abs(hw-hh) < 1e-6 else min(hw, hh)*1.2, L)
