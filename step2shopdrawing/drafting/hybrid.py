@@ -619,7 +619,7 @@ class Drawing:
         paper = bigger(toml, paper); s.paper = paper; s.w, s.h = PAPER[paper]; u = cross(r, d); nm = lambda v: [x/math.sqrt(sum(y*y for y in v)) for x in v]; a, b = iso; idir = nm([d[i]-a*r[i]-.8*b*u[i] for i in range(3)]); ir = nm([r[i]+a*d[i] for i in range(3)])
         V = dict(front=(d, r), back=(neg(d), neg(r)), right=(neg(r), d), left=(r, neg(d)), top=(neg(u), r), bottom=(u, r), iso=(idir, ir), mirror=(idir, ir)); s._dirs = {k: (x, y, cross(y, x)) for k, (x, y) in V.items()}; s._cuts = {}
         mir = cfg.load(toml).get("鏡像件"); s._named = []; s._base = None; s._C, r_ = prepare(toml, {k: dict(d=x, r=y, **({"mirror": True} if k == "mirror" else {})) for k, (x, y, _) in s._dirs.items() if mir or k != "mirror"}); s._M = r_["model"]; s._G = r_["views"]; s._sh = _Sheet(s.w, s.h); s.R = []; s.V = []; s._used = set(); s._let = iter("ABCEFGHJKLMN" if any(f["t"] == "dhole" for p in s._M["panels"] for f in p["feat"]) else "ABCDEFGHJKLMN"); s._done = False; s._notes = None; s._face = []; s._refs = []; s._punch = {}; s._code = {}; s._cod = []; s._sized = []; s._sides = []
-        s._err = []; atexit.register(lambda: None if s._done else print("★ 沒有呼叫 finish()，沒有出圖"))
+        s._err = []; atexit.register(s._end)
     def _geom(s, key, cut):
         if cut is None: return s._G[key]
         k = f"{key}@{cut[0]}{cut[1]}"
@@ -769,8 +769,14 @@ class Drawing:
                 if ch == "\n" or s._sh.width(cur+ch, H) > s._notes_w and ch not in "。，、；：）": k = len(cur)-len(re.search(r"[\w.±×Ø–]*$", cur, re.A)[0].strip()) if re.match(r"[\w.±×Ø–]", ch, re.A) else len(cur); k = k if k > 4 else len(cur); y -= 7; s._sh.text(cur[:k], (x, y), H, "l"); cur = "　"+cur[k:]+ch      # 數字和尺寸不能拆成兩行，±0.15 會被看成 ±0.1
                 else: cur += ch
     def finish(s, out=None):
-        """標題、註記、圖框、檢查、輸出。檢查不過就只有草稿，沒有正式圖"""
-        import finish as F; s._done = True; s._ready(); return F.run(s, out)
+        """標題、註記、圖框、檢查、輸出。檢查不過就只有草稿，沒有正式圖，指令回傳 1"""
+        import finish as F; s._done = True; s._ready()
+        if not F.run(s, out): sys.exit(1)
+        return True
+    def _end(s):
+        """腳本結束時還沒呼叫 finish()：說一聲，回傳 1。atexit 裡只有 os._exit 改得了回傳碼"""
+        if s._done: return
+        print("★ 沒有呼叫 finish()，沒有出圖"); sys.stdout.flush(); sys.stderr.flush(); os._exit(1)
 def lines(B):
     """折彎的道數。同一條折線被缺口切成好幾段，只算一道"""
     return len({(b["axis"], *(round(b["c"][i], 2) for i in range(3) if i != b["axis"])) for b in B})
